@@ -13,12 +13,15 @@ targets:
       path: XOS/Info.plist
       properties:
         UILaunchScreen: {}
+        NSCameraUsageDescription: "XOS utilise la caméra pour prendre des photos dans Photos de XOS."
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.xos.app
-        MARKETING_VERSION: "0.1"
-        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "0.3"
+        CURRENT_PROJECT_VERSION: "3"
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: ""
+        INFOPLIST_KEY_NSCameraUsageDescription: "XOS utilise la caméra pour prendre des photos dans Photos de XOS."
+        INFOPLIST_KEY_CFBundleDisplayName: "XOS"
