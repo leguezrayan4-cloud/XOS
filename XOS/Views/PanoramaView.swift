@@ -396,9 +396,13 @@ struct XCornerTrigger: View {
     var isInteractive: Bool = true
     @State private var pressed = false
     @State private var dragOffset: CGSize = .zero
+    @State private var pendingSingleTap: DispatchWorkItem?
+
+    private let doubleTapWindow: TimeInterval = 0.28
 
     var body: some View {
         ZStack {
+            // Identité visuelle originale du Coin X conservée.
             Circle()
                 .fill(.ultraThinMaterial)
                 .frame(width: 50, height: 50)
@@ -422,77 +426,104 @@ struct XCornerTrigger: View {
         .scaleEffect(pressed ? 0.88 : 1.0)
         .frame(width: 58, height: 58)
         .contentShape(Rectangle())
-        .onTapGesture(count: 2) {
+        .onTapGesture(count: 2, perform: handleDoubleTap)
+        .onTapGesture(count: 1, perform: scheduleSingleTap)
+        .onLongPressGesture(minimumDuration: 0.48, maximumDistance: 12, pressing: { isPressing in
             guard isInteractive else { return }
+            pressed = isPressing
+            if isPressing {
+                cancelPendingTap()
+            }
+        }, perform: handleLongPress)
+        .gesture(
+            DragGesture(minimumDistance: 16)
+                .onChanged { value in
+                    guard isInteractive else { return }
+                    cancelPendingTap()
+                    pressed = true
+                    dragOffset = value.translation
+                }
+                .onEnded { value in
+                    guard isInteractive else { return }
+                    let dx = value.translation.width
+                    let dy = value.translation.height
+                    pressed = false
+                    dragOffset = .zero
+                    handleSwipe(dx: dx, dy: dy)
+                }
+        )
+        .onDisappear(perform: cancelPendingTap)
+        .animation(.spring(response: 0.25, dampingFraction: 0.72), value: pressed)
+        .animation(.spring(response: 0.25, dampingFraction: 0.78), value: dragOffset)
+    }
+
+    private func scheduleSingleTap() {
+        guard isInteractive else { return }
+        cancelPendingTap()
+        let work = DispatchWorkItem {
+            guard isInteractive else { return }
+            UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.82)) {
+                if s.showPano { s.closePano() } else { s.openPano() }
+            }
+            pendingSingleTap = nil
+        }
+        pendingSingleTap = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + doubleTapWindow, execute: work)
+    }
+
+    private func handleDoubleTap() {
+        guard isInteractive else { return }
+        cancelPendingTap()
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        withAnimation(.spring(response: 0.36, dampingFraction: 0.84)) {
+            s.goHome()
+        }
+    }
+
+    private func handleLongPress() {
+        guard isInteractive else { return }
+        cancelPendingTap()
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) {
+            s.lock()
+        }
+    }
+
+    private func handleSwipe(dx: CGFloat, dy: CGFloat) {
+        // Une direction n'est reconnue que si elle dépasse un seuil net et
+        // domine l'autre axe : les diagonales ambiguës ne déclenchent rien.
+        if dy < -42 && abs(dy) >= abs(dx) * 1.2 {
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) {
+                if s.showPano {
+                    s.closeAllApps()
+                } else if let active = s.openAppID {
+                    s.closeAppCard(active)
+                } else {
+                    s.goHome()
+                }
+            }
+        } else if dx < -42 && abs(dx) >= abs(dy) * 1.2 {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             withAnimation(.spring(response: 0.36, dampingFraction: 0.84)) {
                 s.goHome()
             }
-        }
-        .onTapGesture(count: 1) {
-            guard isInteractive else { return }
-            UIImpactFeedbackGenerator(style: .soft).impactOccurred()
-            withAnimation(.spring(response: 0.4, dampingFraction: 0.82)) {
-                if s.showPano {
-                    s.closePano()
-                } else {
-                    s.openPano()
-                }
+        } else if dx > 42 && abs(dx) >= abs(dy) * 1.2 {
+            guard s.recentApps.count >= 2 else { return }
+            let currentIndex = s.openAppID.flatMap { s.recentApps.firstIndex(of: $0) }
+            let previousIndex = currentIndex.map { ($0 + 1) % s.recentApps.count } ?? 1
+            let previousID = s.recentApps[previousIndex]
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
+                s.openApp(previousID)
             }
         }
-        .onLongPressGesture(minimumDuration: 0.48) {
-            guard isInteractive else { return }
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) {
-                s.lock()
-            }
-        }
-        .gesture(
-            DragGesture(minimumDistance: 16)
-                .onChanged { v in
-                    guard isInteractive else { return }
-                    pressed = true
-                    dragOffset = v.translation
-                }
-                .onEnded { v in
-                    guard isInteractive else { return }
-                    let dx = v.translation.width
-                    let dy = v.translation.height
-                    pressed = false
-                    dragOffset = .zero
+    }
 
-                    if dy < -42 && abs(dy) >= abs(dx) {
-                        // Glisser vers le haut
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) {
-                            if s.showPano {
-                                s.closeAllApps()
-                            } else if let active = s.openAppID {
-                                s.closeAppCard(active)
-                            } else {
-                                s.goHome()
-                            }
-                        }
-                    } else if dx < -38 && abs(dx) > abs(dy) {
-                        // Glisser vers la gauche -> Accueil
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        withAnimation(.spring(response: 0.36, dampingFraction: 0.84)) {
-                            s.goHome()
-                        }
-                    } else if dx > 38 && abs(dx) > abs(dy) {
-                        // Glisser vers la droite -> app précédente
-                        if s.recentApps.count >= 2 {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            let nextID = s.openAppID == s.recentApps[0] ? s.recentApps[1] : s.recentApps[0]
-                            withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
-                                s.openApp(nextID)
-                            }
-                        }
-                    }
-                }
-        )
-        .animation(.spring(response: 0.25, dampingFraction: 0.72), value: pressed)
-        .animation(.spring(response: 0.25, dampingFraction: 0.78), value: dragOffset)
+    private func cancelPendingTap() {
+        pendingSingleTap?.cancel()
+        pendingSingleTap = nil
     }
 }
 

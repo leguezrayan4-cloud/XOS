@@ -91,24 +91,24 @@ struct RootView: View {
 
                     // Centre de notifications (suivi continu du doigt + validation au relâchement)
                     if s.showNC || (topDragKind == .nc && topDragProgress > 0.01) {
-                        let p: CGFloat = s.showNC ? 1.0 : topDragProgress
+                        let p: CGFloat = topDragKind == .nc ? topDragProgress : (s.showNC ? 1.0 : 0.0)
                         NotificationCenterView()
                             .scaleEffect(0.92 + 0.08 * p, anchor: .top)
                             .offset(y: (1.0 - p) * -44)
                             .opacity(Double(p))
-                            .allowsHitTesting(s.showNC)
+                            .allowsHitTesting(s.showNC || topDragKind == .nc)
                             .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .top)))
                             .zIndex(38)
                     }
 
                     // Centre de contrôle (suivi continu du doigt + validation au relâchement)
                     if s.showCC || (topDragKind == .cc && topDragProgress > 0.01) {
-                        let p: CGFloat = s.showCC ? 1.0 : topDragProgress
+                        let p: CGFloat = topDragKind == .cc ? topDragProgress : (s.showCC ? 1.0 : 0.0)
                         ControlCenterView()
                             .scaleEffect(0.92 + 0.08 * p, anchor: .topTrailing)
                             .offset(y: (1.0 - p) * -44)
                             .opacity(Double(p))
-                            .allowsHitTesting(s.showCC)
+                            .allowsHitTesting(s.showCC || topDragKind == .cc)
                             .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .topTrailing)))
                             .zIndex(40)
                     }
@@ -117,28 +117,45 @@ struct RootView: View {
                 .simultaneousGesture(
                     DragGesture(minimumDistance: 10)
                         .onChanged { v in
-                            guard !s.showCC && !s.showNC else { return }
-                            guard v.startLocation.y < 110 else { return }
                             let dy = v.translation.height
                             let dx = v.translation.width
-                            guard dy > 0 && abs(dy) > abs(dx) * 0.7 else {
-                                topDragProgress = 0
-                                return
+                            let closingPanel = s.showCC || s.showNC
+
+                            if closingPanel {
+                                guard dy < 0, abs(dy) > abs(dx) * 0.7 else { return }
+                                if topDragKind == nil {
+                                    topDragKind = s.showCC ? .cc : .nc
+                                }
+                                topDragProgress = min(1.0, max(0.0, 1.0 + dy / 220.0))
+                            } else {
+                                guard v.startLocation.y < 110 else { return }
+                                guard dy > 0, abs(dy) > abs(dx) * 0.7 else {
+                                    if topDragKind == nil { topDragProgress = 0 }
+                                    return
+                                }
+                                if topDragKind == nil {
+                                    let screenW = UIScreen.main.bounds.width
+                                    topDragKind = v.startLocation.x > screenW * 0.55 ? .cc : .nc
+                                }
+                                topDragProgress = min(1.0, max(0.0, dy / 220.0))
                             }
-                            if topDragKind == nil {
-                                let screenW = UIScreen.main.bounds.width
-                                topDragKind = v.startLocation.x > screenW * 0.55 ? .cc : .nc
-                            }
-                            topDragProgress = min(1.0, max(0.0, dy / 220.0))
                         }
                         .onEnded { v in
                             guard let kind = topDragKind else { return }
+                            let closingPanel = s.showCC || s.showNC
                             let dy = v.translation.height
-                            let pred = v.predictedEndTranslation.height
-                            let commit = (topDragProgress > 0.34) || (dy > 35 && pred > 210)
+                            let predicted = v.predictedEndTranslation.height
                             withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
-                                if commit {
-                                    if kind == .cc { s.showCC = true } else { s.showNC = true }
+                                if closingPanel {
+                                    let shouldClose = topDragProgress < 0.66 || predicted < -150
+                                    if shouldClose {
+                                        if kind == .cc { s.showCC = false } else { s.showNC = false }
+                                    }
+                                } else {
+                                    let shouldOpen = topDragProgress > 0.34 || (dy > 35 && predicted > 210)
+                                    if shouldOpen {
+                                        if kind == .cc { s.showCC = true } else { s.showNC = true }
+                                    }
                                 }
                                 topDragKind = nil
                                 topDragProgress = 0
