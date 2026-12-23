@@ -1,38 +1,105 @@
 import SwiftUI
 
-/// Démarrage minimaliste inspiré du "Hello" d'iOS + thème dynamique Material You (Android).
-/// Aucun prénom demandé.
+/// Étape 1 de XOS : Menu de démarrage
+/// 0. Bienvenue (fixe, style Android Pixel) + glisser vers le haut (style iOS)
+/// 1. Langue (Français / English)
+/// 2. Apparence (Sombre / Clair + Couleur d'accent)
+/// 3. Sécurité (Code 4 chiffres / 6 chiffres / Mot de passe / Configurer plus tard)
 struct SetupView: View {
     @EnvironmentObject var s: XOSState
-    @State private var step = 0
-    @State private var helloIdx = 0
-    @State private var firstPin: String? = nil
-    @State private var padTitle = "Code à 4 chiffres"
-    @State private var selectedAccent = 0
 
-    private let greetings = ["bonjour", "hello", "hola", "salam", "ciao", "XOS"]
+    @State private var step: Int = 0
+    @State private var chosenLock: XOSLockType = .pin4
+    @State private var isEnteringSecret: Bool = false
+    @State private var firstSecret: String? = nil
+    @State private var passwordInput: String = ""
+    @State private var errorText: String? = nil
 
     var body: some View {
-        VStack {
+        VStack(spacing: 0) {
+            if step > 0 {
+                // Barre de progression discrète
+                HStack {
+                    Button {
+                        withAnimation(.spring(response: 0.38, dampingFraction: 0.85)) {
+                            if step == 3 && isEnteringSecret {
+                                isEnteringSecret = false
+                                firstSecret = nil
+                                passwordInput = ""
+                                errorText = nil
+                            } else {
+                                step -= 1
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 17, weight: .medium))
+                            .frame(width: 40, height: 40)
+                    }
+                    .buttonStyle(.plain)
+
+                    Spacer()
+
+                    HStack(spacing: 6) {
+                        ForEach(1...3, id: \.self) { i in
+                            Capsule()
+                                .fill(i <= step ? s.accentColor : Color.primary.opacity(0.16))
+                                .frame(width: i == step ? 22 : 6, height: 6)
+                        }
+                    }
+
+                    Spacer()
+                    Color.clear.frame(width: 40, height: 40)
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+            }
+
             switch step {
-            case 0:
-                helloStep
-            case 1:
-                themeStep
-            default:
-                pinStep
+            case 0: welcomeStep
+            case 1: languageStep
+            case 2: appearanceStep
+            default: securityStep
             }
         }
-        .padding(.horizontal, 26)
-        .padding(.top, 90)
-        .padding(.bottom, 54)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    // MARK: - 0. Bienvenue (Pixel fixe + glisser haut iOS)
+    private var welcomeStep: some View {
+        VStack {
+            Spacer()
+
+            Text(s.t("Bienvenue", "Welcome"))
+                .font(.system(size: 48, weight: .light, design: .rounded))
+                .tracking(-1)
+                .foregroundStyle(
+                    LinearGradient(
+                        colors: [.primary, s.accentColor],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+
+            Spacer()
+
+            VStack(spacing: 8) {
+                Image(systemName: "chevron.up")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(s.accentColor)
+                Text(s.t("Glisse vers le haut pour commencer", "Swipe up to start"))
+                    .font(.subheadline)
+                    .opacity(0.6)
+            }
+            .padding(.bottom, 42)
+        }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
         .gesture(
-            DragGesture(minimumDistance: 24)
+            DragGesture(minimumDistance: 20)
                 .onEnded { v in
-                    if step == 0 && v.translation.height < -60 {
-                        withAnimation(.spring(response: 0.48, dampingFraction: 0.85)) {
+                    if v.translation.height < -60 && abs(v.translation.height) > abs(v.translation.width) {
+                        withAnimation(.spring(response: 0.44, dampingFraction: 0.86)) {
                             step = 1
                         }
                     }
@@ -40,189 +107,356 @@ struct SetupView: View {
         )
     }
 
-    private var helloStep: some View {
-        VStack(spacing: 18) {
+    // MARK: - 1. Langue
+    private var languageStep: some View {
+        VStack(spacing: 24) {
             Spacer()
 
-            Text(greetings[helloIdx])
-                .font(.system(size: 58, weight: .ultraLight, design: .rounded))
-                .tracking(helloIdx == greetings.count - 1 ? 8 : -1)
-                .foregroundStyle(
-                    LinearGradient(
-                        colors: [.white, s.accentColor],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .id(helloIdx)
-                .transition(.opacity.combined(with: .scale(scale: 0.94)))
-                .onAppear {
-                    Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { timer in
-                        if step != 0 {
-                            timer.invalidate()
-                            return
+            Image(systemName: "globe")
+                .font(.system(size: 42, weight: .light))
+                .foregroundStyle(s.accentColor)
+
+            Text(s.t("Langue", "Language"))
+                .font(.system(size: 32, weight: .light))
+
+            VStack(spacing: 12) {
+                ForEach(XOSLanguage.allCases) { lang in
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            s.language = lang
                         }
-                        withAnimation(.easeInOut(duration: 0.55)) {
-                            helloIdx = (helloIdx + 1) % greetings.count
-                        }
-                    }
-                }
-
-            Spacer()
-
-            Button {
-                withAnimation(.spring(response: 0.48, dampingFraction: 0.85)) {
-                    step = 1
-                }
-            } label: {
-                VStack(spacing: 8) {
-                    Image(systemName: "chevron.up")
-                        .font(.system(size: 16, weight: .medium))
-                        .opacity(0.65)
-                    Text("Commencer")
-                        .font(.system(size: 15, weight: .medium))
-                        .padding(.horizontal, 28)
-                        .padding(.vertical, 12)
-                        .background(.ultraThinMaterial, in: Capsule())
-                        .overlay(Capsule().stroke(Color.white.opacity(0.2), lineWidth: 1))
-                }
-            }
-            .buttonStyle(.plain)
-        }
-    }
-
-    private var themeStep: some View {
-        VStack(spacing: 26) {
-            Spacer()
-
-            Text("Apparence")
-                .font(.system(size: 30, weight: .light))
-
-            // Aperçu dynamique (fusion iOS + Material You)
-            RoundedRectangle(cornerRadius: 32, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [Color(hex: xThemes[selectedAccent].bgTop), Color(hex: xThemes[selectedAccent].bgBottom)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .overlay(
-                    VStack(spacing: 14) {
-                        HStack(spacing: 10) {
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(Color(hex: xThemes[selectedAccent].accent1))
-                                .frame(width: 72, height: 34)
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(Color.white.opacity(0.14))
-                                .frame(width: 72, height: 34)
-                        }
-                        HStack(spacing: 10) {
-                            ForEach(0..<4, id: \.self) { _ in
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .fill(Color(hex: xThemes[selectedAccent].accent1).opacity(0.24))
-                                    .frame(width: 30, height: 30)
+                    } label: {
+                        HStack {
+                            Text(lang.displayName)
+                                .font(.headline.weight(.medium))
+                            Spacer()
+                            if s.language == lang {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.title3)
+                                    .foregroundStyle(s.accentColor)
                             }
                         }
-                    }
-                )
-                .overlay(RoundedRectangle(cornerRadius: 32, style: .continuous).stroke(Color.white.opacity(0.18)))
-                .frame(height: 156)
-                .animation(.easeInOut(duration: 0.3), value: selectedAccent)
-
-            HStack(spacing: 16) {
-                ForEach(xThemes) { t in
-                    Button {
-                        selectedAccent = t.id
-                        s.setAccent(t.id)
-                    } label: {
-                        VStack(spacing: 6) {
-                            Circle()
-                                .fill(LinearGradient(colors: [Color(hex: t.accent1), Color(hex: t.accent2)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                                .frame(width: 44, height: 44)
-                                .overlay(Circle().stroke(Color.white, lineWidth: selectedAccent == t.id ? 2.5 : 0))
-                            Text(t.title)
-                                .font(.caption2)
-                                .opacity(selectedAccent == t.id ? 1 : 0.55)
-                        }
+                        .padding(.horizontal, 20)
+                        .frame(height: 58)
+                        .background(
+                            (s.language == lang ? s.accentColor.opacity(0.14) : Color.primary.opacity(0.06)),
+                            in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                .stroke(s.language == lang ? s.accentColor : Color.primary.opacity(0.08), lineWidth: 1.5)
+                        )
                     }
                     .buttonStyle(.plain)
                 }
             }
+            .padding(.horizontal, 24)
 
             Spacer()
 
-            Button {
-                withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) {
+            primaryButton(s.t("Continuer", "Continue")) {
+                withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
                     step = 2
                 }
-            } label: {
-                Text("Continuer")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(s.accentOnColor)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 16)
-                    .background(s.accentColor, in: Capsule())
             }
-            .buttonStyle(.plain)
         }
     }
 
-    private var pinStep: some View {
-        VStack(spacing: 18) {
+    // MARK: - 2. Apparence
+    private var appearanceStep: some View {
+        VStack(spacing: 26) {
             Spacer()
-            PinPad(title: padTitle) { pin in handlePin(pin) }
-                .id(firstPin == nil ? "p1" : "p2")
-            Spacer()
-            Button("Passer") {
-                s.finishSetup(pin: nil, accent: selectedAccent)
+
+            Text(s.t("Apparence", "Appearance"))
+                .font(.system(size: 32, weight: .light))
+
+            // Sombre / Clair
+            HStack(spacing: 14) {
+                themeModeCard(title: s.t("Sombre", "Dark"), icon: "moon.fill", selected: s.isDark) {
+                    s.isDark = true
+                }
+                themeModeCard(title: s.t("Clair", "Light"), icon: "sun.max.fill", selected: !s.isDark) {
+                    s.isDark = false
+                }
             }
-            .font(.subheadline)
-            .opacity(0.6)
+            .padding(.horizontal, 24)
+
+            // Couleur d'accent
+            VStack(spacing: 12) {
+                Text(s.t("Couleur d’accent", "Accent color"))
+                    .font(.subheadline)
+                    .opacity(0.6)
+
+                HStack(spacing: 16) {
+                    ForEach(xAccents) { item in
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                s.accentIndex = item.id
+                            }
+                        } label: {
+                            Circle()
+                                .fill(item.color)
+                                .frame(width: 44, height: 44)
+                                .overlay(
+                                    Circle()
+                                        .stroke(Color.primary, lineWidth: s.accentIndex == item.id ? 2.5 : 0)
+                                        .padding(-4)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            Spacer()
+
+            primaryButton(s.t("Continuer", "Continue")) {
+                withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
+                    step = 3
+                }
+            }
         }
     }
 
-    private func handlePin(_ pin: String) -> Bool {
-        if let first = firstPin {
-            if pin == first {
-                s.finishSetup(pin: first, accent: selectedAccent)
+    // MARK: - 3. Sécurité (type de code + saisie)
+    @ViewBuilder
+    private var securityStep: some View {
+        if !isEnteringSecret {
+            VStack(spacing: 22) {
+                Spacer()
+
+                Image(systemName: "lock.shield")
+                    .font(.system(size: 42, weight: .light))
+                    .foregroundStyle(s.accentColor)
+
+                Text(s.t("Verrouillage", "Passcode"))
+                    .font(.system(size: 32, weight: .light))
+
+                VStack(spacing: 12) {
+                    lockOptionRow(.pin4, title: s.t("Code à 4 chiffres", "4-digit passcode"), icon: "4.circle")
+                    lockOptionRow(.pin6, title: s.t("Code à 6 chiffres", "6-digit passcode"), icon: "6.circle")
+                    lockOptionRow(.password, title: s.t("Mot de passe", "Password"), icon: "keyboard")
+                }
+                .padding(.horizontal, 24)
+
+                Spacer()
+
+                VStack(spacing: 12) {
+                    Button {
+                        firstSecret = nil
+                        passwordInput = ""
+                        errorText = nil
+                        withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) {
+                            isEnteringSecret = true
+                        }
+                    } label: {
+                        Text(s.t("Continuer", "Continue"))
+                            .font(.headline)
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 54)
+                            .background(s.accentColor, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
+                            s.finishSetup(lockType: .none, secret: nil)
+                        }
+                    } label: {
+                        Text(s.t("Configurer plus tard", "Set up later"))
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(s.accentColor)
+                            .frame(height: 40)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 24)
+                .padding(.bottom, 28)
+            }
+        } else if chosenLock == .password {
+            passwordEntryView
+        } else {
+            let length = chosenLock == .pin6 ? 6 : 4
+            VStack {
+                Spacer()
+                PinPadView(
+                    length: length,
+                    title: firstSecret == nil
+                        ? s.t("Choisis ton code", "Choose a passcode")
+                        : s.t("Confirme ton code", "Confirm passcode"),
+                    errorText: errorText,
+                    accent: s.accentColor
+                ) { entered in
+                    handleSecretSubmission(entered)
+                }
+                .id(firstSecret == nil ? "enter-\(length)" : "confirm-\(length)")
+                Spacer()
+            }
+            .padding(.bottom, 30)
+        }
+    }
+
+    private var passwordEntryView: some View {
+        VStack(spacing: 20) {
+            Spacer()
+
+            Text(firstSecret == nil
+                 ? s.t("Choisis un mot de passe", "Choose a password")
+                 : s.t("Confirme le mot de passe", "Confirm password"))
+                .font(.system(size: 24, weight: .light))
+
+            SecureField(s.t("Lettres et chiffres", "Letters and numbers"), text: $passwordInput)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .padding(16)
+                .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(s.accentColor.opacity(0.5)))
+                .padding(.horizontal, 24)
+
+            if let err = errorText {
+                Text(err)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+
+            Spacer()
+
+            primaryButton(firstSecret == nil ? s.t("Suivant", "Next") : s.t("Terminer", "Finish")) {
+                let value = passwordInput.trimmingCharacters(in: .whitespaces)
+                guard value.count >= 4 else {
+                    errorText = s.t("Minimum 4 caractères", "At least 4 characters")
+                    return
+                }
+                let ok = handleSecretSubmission(value)
+                if ok { passwordInput = "" }
+            }
+        }
+    }
+
+    private func handleSecretSubmission(_ value: String) -> Bool {
+        if let first = firstSecret {
+            if value == first {
+                errorText = nil
+                withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
+                    s.finishSetup(lockType: chosenLock, secret: first)
+                }
                 return true
+            } else {
+                firstSecret = nil
+                errorText = s.t("Les codes ne correspondent pas", "Passcodes do not match")
+                return false
             }
-            firstPin = nil
-            padTitle = "Recommence"
-            return false
+        } else {
+            firstSecret = value
+            errorText = nil
+            return true
         }
-        firstPin = pin
-        padTitle = "Confirme"
-        return true
+    }
+
+    private func lockOptionRow(_ type: XOSLockType, title: String, icon: String) -> some View {
+        Button {
+            chosenLock = type
+        } label: {
+            HStack(spacing: 14) {
+                Image(systemName: icon)
+                    .font(.title3)
+                    .foregroundStyle(s.accentColor)
+                    .frame(width: 28)
+                Text(title)
+                    .font(.body.weight(.medium))
+                Spacer()
+                if chosenLock == type {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(s.accentColor)
+                }
+            }
+            .padding(.horizontal, 18)
+            .frame(height: 58)
+            .background(
+                (chosenLock == type ? s.accentColor.opacity(0.14) : Color.primary.opacity(0.06)),
+                in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .stroke(chosenLock == type ? s.accentColor : Color.primary.opacity(0.08), lineWidth: 1.5)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func themeModeCard(title: String, icon: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.system(size: 28, weight: .light))
+                    .foregroundStyle(selected ? s.accentColor : .primary.opacity(0.7))
+                Text(title)
+                    .font(.subheadline.weight(.medium))
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 112)
+            .background(
+                (selected ? s.accentColor.opacity(0.14) : Color.primary.opacity(0.06)),
+                in: RoundedRectangle(cornerRadius: 24, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .stroke(selected ? s.accentColor : Color.primary.opacity(0.08), lineWidth: 1.5)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func primaryButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.headline)
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                .frame(height: 54)
+                .background(s.accentColor, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 24)
+        .padding(.bottom, 34)
     }
 }
 
-/// Clavier PIN partagé (style verre iOS)
-struct PinPad: View {
+struct PinPadView: View {
+    let length: Int
     let title: String
-    var onFull: (String) -> Bool
+    let errorText: String?
+    let accent: Color
+    var onComplete: (String) -> Bool
 
     @State private var buffer = ""
     @State private var shake: CGFloat = 0
 
     private let rows: [[String]] = [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], ["", "0", "del"]]
-    private let letters: [String: String] = ["2": "ABC", "3": "DEF", "4": "GHI", "5": "JKL",
-                                             "6": "MNO", "7": "PQRS", "8": "TUV", "9": "WXYZ"]
 
     var body: some View {
         VStack(spacing: 24) {
-            Text(title).font(.system(size: 18, weight: .regular)).opacity(0.88)
+            Text(title)
+                .font(.system(size: 22, weight: .light))
 
-            HStack(spacing: 16) {
-                ForEach(0..<4, id: \.self) { i in
+            HStack(spacing: 14) {
+                ForEach(0..<length, id: \.self) { i in
                     Circle()
-                        .strokeBorder(Color.white.opacity(0.55), lineWidth: 1.5)
-                        .background(Circle().fill(i < buffer.count ? Color.white : Color.clear))
-                        .frame(width: 13, height: 13)
+                        .strokeBorder(Color.primary.opacity(0.4), lineWidth: 1.5)
+                        .background(Circle().fill(i < buffer.count ? accent : Color.clear))
+                        .frame(width: 14, height: 14)
                 }
             }
             .offset(x: shake)
+
+            if let errorText {
+                Text(errorText)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            } else {
+                Text(" ").font(.caption)
+            }
 
             VStack(spacing: 14) {
                 ForEach(rows, id: \.self) { row in
@@ -239,46 +473,38 @@ struct PinPad: View {
     @ViewBuilder
     private func keyView(_ k: String) -> some View {
         if k.isEmpty {
-            Color.clear.frame(width: 78, height: 78)
+            Color.clear.frame(width: 76, height: 76)
         } else if k == "del" {
             Button {
                 if !buffer.isEmpty { buffer.removeLast() }
             } label: {
                 Image(systemName: "delete.left")
                     .font(.system(size: 22))
-                    .frame(width: 78, height: 78)
+                    .frame(width: 76, height: 76)
             }
             .buttonStyle(.plain)
         } else {
             Button { press(k) } label: {
-                VStack(spacing: 0) {
-                    Text(k).font(.system(size: 32, weight: .light))
-                    Text(letters[k] ?? " ")
-                        .font(.system(size: 9, weight: .semibold))
-                        .tracking(2.5)
-                        .opacity(0.75)
-                }
-                .frame(width: 78, height: 78)
-                .background(.ultraThinMaterial, in: Circle())
-                .overlay(Circle().stroke(Color.white.opacity(0.22)))
+                Text(k)
+                    .font(.system(size: 30, weight: .light))
+                    .frame(width: 76, height: 76)
+                    .background(Color.primary.opacity(0.08), in: Circle())
             }
             .buttonStyle(.plain)
         }
     }
 
     private func press(_ k: String) {
-        guard buffer.count < 4 else { return }
+        guard buffer.count < length else { return }
         buffer += k
-        guard buffer.count == 4 else { return }
-        let full = buffer
+        guard buffer.count == length else { return }
+        let code = buffer
         buffer = ""
-        if !onFull(full) { wrong() }
-    }
-
-    private func wrong() {
-        withAnimation(.interpolatingSpring(stiffness: 800, damping: 6)) { shake = 12 }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            withAnimation { shake = 0 }
+        if !onComplete(code) {
+            withAnimation(.interpolatingSpring(stiffness: 700, damping: 8)) { shake = 12 }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+                withAnimation { shake = 0 }
+            }
         }
     }
 }
