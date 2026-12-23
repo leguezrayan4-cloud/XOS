@@ -10,7 +10,7 @@ struct RootView: View {
     var body: some View {
         ZStack {
             if !s.setupDone || !s.isUnlocked || s.openAppID == nil {
-                XOSWallpaperBackground()
+                XOSWallpaperBackground(isLockScreen: !s.isUnlocked)
             } else {
                 bgColor.ignoresSafeArea()
             }
@@ -239,6 +239,7 @@ struct RootView: View {
         .animation(.spring(response: 0.38, dampingFraction: 0.88), value: s.showNC)
         .animation(.spring(response: 0.42, dampingFraction: 0.82), value: s.activeBanner?.id)
         .animation(.easeInOut(duration: 0.28), value: s.isDark)
+        .persistentSystemOverlays(.hidden)
         .preferredColorScheme(s.isDark ? .dark : .light)
         .environment(\.colorScheme, s.isDark ? .dark : .light)
     }

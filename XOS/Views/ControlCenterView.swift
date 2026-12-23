@@ -58,7 +58,7 @@ struct ControlCenterView: View {
                         sliderPill(
                             icon: "sun.max.fill",
                             value: Binding(get: { s.brightness }, set: { s.setBrightness($0) }),
-                            range: 0.25...1.0
+                            range: 0.05...1.0
                         )
                         sliderPill(
                             icon: s.volume <= 0.01 ? "speaker.slash.fill" : "speaker.wave.2.fill",
@@ -95,6 +95,19 @@ struct ControlCenterView: View {
                                     }
                                     .buttonStyle(.plain)
                                 }
+                                if enabled && (s.enabledCCTiles.firstIndex(of: tile) ?? 999) < s.enabledCCTiles.count - 1 {
+                                    Button {
+                                        withAnimation(.easeInOut(duration: 0.2)) {
+                                            s.moveCCTileDown(tile)
+                                        }
+                                    } label: {
+                                        Image(systemName: "arrow.down")
+                                            .font(.caption.weight(.bold))
+                                            .frame(width: 28, height: 28)
+                                            .background(Color.primary.opacity(0.1), in: Circle())
+                                    }
+                                    .buttonStyle(.plain)
+                                }
                                 Button {
                                     withAnimation(.easeInOut(duration: 0.2)) {
                                         s.toggleCCTileEnabled(tile)
@@ -115,6 +128,24 @@ struct ControlCenterView: View {
                     LazyVGrid(columns: cols, spacing: 10) {
                         ForEach(s.enabledCCTiles) { tile in
                             tileButton(tile)
+                        }
+                    }
+                }
+
+                // Raccourcis rapides (Calculatrice, Appareil photo, Minuteur)
+                if !isEditing {
+                    HStack(spacing: 10) {
+                        quickAppButton(icon: "function", title: s.t("Calc.", "Calc.")) {
+                            s.showCC = false
+                            s.openApp("calculator")
+                        }
+                        quickAppButton(icon: "camera.fill", title: s.t("Caméra", "Camera")) {
+                            s.showCC = false
+                            s.openApp("camera")
+                        }
+                        quickAppButton(icon: "timer", title: s.t("Minuteur", "Timer")) {
+                            s.showCC = false
+                            s.openApp("clock")
                         }
                     }
                 }
@@ -179,17 +210,39 @@ struct ControlCenterView: View {
     }
 
     private func sliderPill(icon: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {
-        HStack(spacing: 12) {
+        let pct = Int((value.wrappedValue * 100).rounded())
+        return HStack(spacing: 12) {
             Image(systemName: icon)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(s.accentColor)
                 .frame(width: 22)
             Slider(value: value, in: range)
                 .tint(s.accentColor)
+            Text("\(pct)%")
+                .font(.caption.weight(.semibold))
+                .monospacedDigit()
+                .frame(width: 38, alignment: .trailing)
+                .opacity(0.85)
         }
         .padding(.horizontal, 14)
         .frame(height: 44)
         .background(Color.primary.opacity(0.08), in: Capsule())
+    }
+
+    private func quickAppButton(icon: String, title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Image(systemName: icon)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(s.accentColor)
+                Text(title)
+                    .font(.caption2.weight(.medium))
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 52)
+            .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 
     private func tileButton(_ tile: XOSCCTile) -> some View {

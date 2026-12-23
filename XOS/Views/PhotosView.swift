@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 
 enum XOSPhotoFilterTab: String, CaseIterable, Identifiable {
     case all, favorites, selfies
@@ -17,6 +18,8 @@ struct PhotosView: View {
     @State private var tab: XOSPhotoFilterTab = .all
     @State private var columnsCount = 3
     @State private var selectedPhotoID: UUID? = nil
+    @State private var pickedImportItem: PhotosPickerItem? = nil
+    @State private var showClearFavsConfirm = false
 
     private var filteredPhotos: [XOSPhotoItem] {
         var list = s.photos
@@ -102,6 +105,36 @@ struct PhotosView: View {
                     filterChip(.favorites, title: s.t("Favoris", "Favorites"))
                     filterChip(.selfies, title: "Selfies")
                     Spacer()
+                    if tab == .favorites && s.photos.contains(where: { $0.isFavorite }) {
+                        Button {
+                            showClearFavsConfirm = true
+                        } label: {
+                            Image(systemName: "heart.slash")
+                                .font(.subheadline)
+                                .foregroundStyle(.pink)
+                                .frame(width: 34, height: 34)
+                        }
+                        .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: .pink, corner: 12, sharp: 4))
+                    }
+                    PhotosPicker(selection: $pickedImportItem, matching: .images) {
+                        Image(systemName: "plus")
+                            .font(.subheadline.weight(.bold))
+                            .frame(width: 34, height: 34)
+                            .foregroundStyle(s.accentColor)
+                            .background(s.accentColor.opacity(0.16), in: XOSAsymmetricShape(corner: 12, sharp: 4))
+                    }
+                    .onChange(of: pickedImportItem) { newItem in
+                        guard let newItem else { return }
+                        Task {
+                            if let data = try? await newItem.loadTransferable(type: Data.self),
+                               let uiImg = UIImage(data: data) {
+                                await MainActor.run {
+                                    _ = s.saveImportedPhoto(uiImg)
+                                    pickedImportItem = nil
+                                }
+                            }
+                        }
+                    }
                     Button {
                         s.openApp("camera")
                     } label: {
@@ -192,6 +225,16 @@ struct PhotosView: View {
             }
         }
         .animation(.spring(response: 0.34, dampingFraction: 0.86), value: selectedPhotoID)
+        .confirmationDialog(
+            s.t("Vider tous les favoris ?", "Clear all favorites?"),
+            isPresented: $showClearFavsConfirm,
+            titleVisibility: .visible
+        ) {
+            Button(s.t("Vider les favoris", "Clear favorites"), role: .destructive) {
+                s.clearFavoritePhotos()
+            }
+            Button(s.t("Annuler", "Cancel"), role: .cancel) {}
+        }
     }
 
     private func filterChip(_ f: XOSPhotoFilterTab, title: String) -> some View {
@@ -215,6 +258,10 @@ private struct PhotoDetailOverlay: View {
 
     @State private var captionText = ""
     @State private var showInfo = false
+    @State private var zoom: CGFloat = 1.0
+    @State private var baseZoom: CGFloat = 1.0
+    @State private var showDeleteConfirm = false
+    @State private var showWallpaperChoice = false
 
     var body: some View {
         ZStack {
@@ -252,6 +299,22 @@ private struct PhotoDetailOverlay: View {
                         .resizable()
                         .scaledToFit()
                         .frame(maxWidth: .infinity)
+                        .scaleEffect(zoom)
+                        .gesture(
+                            MagnificationGesture()
+                                .onChanged { val in
+                                    zoom = max(1.0, min(4.0, baseZoom * val))
+                                }
+                                .onEnded { _ in
+                                    baseZoom = zoom
+                                }
+                        )
+                        .onTapGesture(count: 2) {
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                                zoom = zoom > 1.2 ? 1.0 : 2.0
+                                baseZoom = zoom
+                            }
+                        }
                 }
 
                 Spacer()
@@ -281,13 +344,7 @@ private struct PhotoDetailOverlay: View {
 
                 HStack(spacing: 22) {
                     Button {
-                        s.setWallpaper(mode: .photo, photoID: item.id)
-                        s.showXOSNotification(
-                            title: s.t("Fond d’écran mis à jour", "Wallpaper updated"),
-                            message: s.t("Cette photo est appliquée à l’Accueil et au verrouillage.", "This photo is applied to Home and Lock screen."),
-                            symbol: "photo.fill",
-                            appID: "photos"
-                        )
+                        showWallpaperChoice = true
                     } label: {
                         Image(systemName: "photo.on.rectangle")
                             .font(.title3)
@@ -307,9 +364,7 @@ private struct PhotoDetailOverlay: View {
                     .buttonStyle(XOSSmokedButtonStyle(isDark: true, accent: item.isFavorite ? .pink : s.accentColor, corner: 16, sharp: 4))
 
                     Button {
-                        s.updatePhotoCaption(item.id, caption: captionText)
-                        s.deletePhoto(item.id)
-                        onClose()
+                        showDeleteConfirm = true
                     } label: {
                         Image(systemName: "trash")
                             .font(.title3)
@@ -323,6 +378,37 @@ private struct PhotoDetailOverlay: View {
         }
         .onAppear {
             captionText = item.caption
+        }
+        .confirmationDialog(
+            s.t("Définir comme fond d’écran", "Set as wallpaper"),
+            isPresented: $showWallpaperChoice,
+            titleVisibility: .visible
+        ) {
+            Button(s.t("Écran verrouillé", "Lock screen")) {
+                s.setWallpaper(mode: .photo, photoID: item.id, target: .lock)
+                s.showXOSNotification(title: s.t("Fond d’écran mis à jour", "Wallpaper updated"), message: s.t("Appliquée à l’écran verrouillé.", "Applied to Lock screen."), symbol: "photo.fill", appID: "photos")
+            }
+            Button(s.t("Écran d’accueil", "Home screen")) {
+                s.setWallpaper(mode: .photo, photoID: item.id, target: .home)
+                s.showXOSNotification(title: s.t("Fond d’écran mis à jour", "Wallpaper updated"), message: s.t("Appliquée à l’écran d’accueil.", "Applied to Home screen."), symbol: "photo.fill", appID: "photos")
+            }
+            Button(s.t("Les deux", "Both")) {
+                s.setWallpaper(mode: .photo, photoID: item.id, target: .both)
+                s.showXOSNotification(title: s.t("Fond d’écran mis à jour", "Wallpaper updated"), message: s.t("Appliquée aux deux écrans.", "Applied to both screens."), symbol: "photo.fill", appID: "photos")
+            }
+            Button(s.t("Annuler", "Cancel"), role: .cancel) {}
+        }
+        .confirmationDialog(
+            s.t("Supprimer cette photo ?", "Delete this photo?"),
+            isPresented: $showDeleteConfirm,
+            titleVisibility: .visible
+        ) {
+            Button(s.t("Supprimer", "Delete"), role: .destructive) {
+                s.updatePhotoCaption(item.id, caption: captionText)
+                s.deletePhoto(item.id)
+                onClose()
+            }
+            Button(s.t("Annuler", "Cancel"), role: .cancel) {}
         }
     }
 

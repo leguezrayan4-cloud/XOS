@@ -307,7 +307,7 @@ struct XOSNotificationStackList: View {
                     }
                 }
                 if isLockScreen && s.notifHideContentLocked {
-                    Text(item.title)
+                    Text(appLabel)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
@@ -315,10 +315,13 @@ struct XOSNotificationStackList: View {
                         Image(systemName: "lock.fill")
                             .font(.system(size: 10))
                             .foregroundStyle(s.accentColor)
-                        Text(s.t("Message masqué — Déverrouille pour lire", "Message hidden — Unlock to read"))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                        Text(s.t(
+                            stackCount != nil ? "\(stackCount!) nouvelles notifications · Contenu masqué" : "1 nouvelle notification · Contenu masqué",
+                            stackCount != nil ? "\(stackCount!) new notifications · Content hidden" : "1 new notification · Content hidden"
+                        ))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                     }
                 } else {
                     Text(item.title)
@@ -442,6 +445,19 @@ struct NotificationCenterView: View {
                     .frame(width: 42, height: 5)
                     .padding(.top, 10)
 
+                // Heure et date en grand en haut
+                TimelineView(.everyMinute) { ctx in
+                    VStack(spacing: 2) {
+                        Text(ncTimeText(ctx.date))
+                            .font(.system(size: 46, weight: .thin, design: .rounded))
+                            .tracking(-1.5)
+                        Text(ncDateText(ctx.date))
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(s.accentColor)
+                    }
+                    .padding(.top, 2)
+                }
+
                 // En-tête
                 HStack(alignment: .center) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -505,5 +521,19 @@ struct NotificationCenterView: View {
             }
         }
 
+    }
+
+    private func ncTimeText(_ d: Date) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: s.language == .fr ? "fr_FR" : "en_US")
+        f.dateFormat = "HH:mm"
+        return f.string(from: d)
+    }
+
+    private func ncDateText(_ d: Date) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: s.language == .fr ? "fr_FR" : "en_US")
+        f.dateStyle = .full
+        return f.string(from: d).capitalized
     }
 }

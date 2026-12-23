@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 
 /// Étape 4 de XOS : Application Réglages
 /// Grandes cartes de réglages avec aperçu en direct en haut.
@@ -11,6 +12,9 @@ struct SettingsView: View {
     @State private var firstSecret: String? = nil
     @State private var passwordInput = ""
     @State private var lockError: String? = nil
+    @State private var searchText = ""
+    @State private var wallpaperTarget: XOSWallpaperTarget = .both
+    @State private var pickedWallpaperItem: PhotosPickerItem? = nil
 
     var body: some View {
         ZStack {
@@ -45,17 +49,72 @@ struct SettingsView: View {
                 .padding(.top, 14)
                 .padding(.bottom, 12)
 
+                // Barre de recherche en haut des Réglages
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.subheadline)
+                        .opacity(0.55)
+                    TextField(s.t("Rechercher un réglage…", "Search settings…"), text: $searchText)
+                        .font(.subheadline)
+                    if !searchText.isEmpty {
+                        Button { searchText = "" } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .opacity(0.45)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 42)
+                .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 16, sharp: 4, glowIntensity: 0.6)
+                .padding(.horizontal, 18)
+                .padding(.bottom, 12)
+
                 ScrollView {
                     VStack(spacing: 16) {
-                        livePreviewCard
-                        appearanceCard
-                        wallpaperCard
-                        homeScreenCard
-                        widgetsCard
-                        lockScreenCard
-                        notificationsCard
-                        panoramaCard
-                        languageCard
+                        if matchesSearch(s.t("Aperçu en direct", "Live preview")) {
+                            livePreviewCard
+                        }
+
+                        // Groupe : Personnalisation
+                        if matchesAny(["Apparence", "Appearance", "Couleur", "Accent", "Sombre", "Clair", "Fond", "Wallpaper", "Dégradé", "Photo", "Flou", "Accueil", "Home", "Icône", "Widget", "Grille"]) {
+                            sectionHeader(s.t("Personnalisation", "Personalization"))
+                        }
+                        if matchesAny(["Apparence", "Appearance", "Couleur", "Accent", "Sombre", "Clair", "Dark", "Light"]) {
+                            appearanceCard
+                        }
+                        if matchesAny(["Fond", "Wallpaper", "Dégradé", "Gradient", "Photo", "Flou", "Blur", "Assombrissement", "Dim"]) {
+                            wallpaperCard
+                        }
+                        if matchesAny(["Accueil", "Home", "Icône", "Icon", "Grille", "Grid", "Colonnes", "Lignes"]) {
+                            homeScreenCard
+                        }
+                        if matchesAny(["Widget", "Heure", "Batterie", "Minuteur", "Taille", "Size"]) {
+                            widgetsCard
+                        }
+
+                        // Groupe : Sécurité
+                        if matchesAny(["Verrouillage", "Lock", "Code", "Passcode", "Mot de passe", "Password", "Raccourci", "Confidentialité"]) {
+                            sectionHeader(s.t("Sécurité", "Security"))
+                            lockScreenCard
+                        }
+
+                        // Groupe : Général
+                        if matchesAny(["Notifications", "Bannière", "Badge", "Vibration", "Langue", "Language", "Français", "English"]) {
+                            sectionHeader(s.t("Général", "General"))
+                        }
+                        if matchesAny(["Notifications", "Bannière", "Banner", "Badge", "Vibration", "Haptic", "Masquer"]) {
+                            notificationsCard
+                        }
+                        if matchesAny(["Langue", "Language", "Français", "English"]) {
+                            languageCard
+                        }
+
+                        // Groupe : Système (X-Panorama conservé intact)
+                        if matchesAny(["X-Panorama", "Panorama", "Système", "System", "Orientation", "Inertie", "Fondu", "Apparition"]) {
+                            sectionHeader(s.t("Système", "System"))
+                            panoramaCard
+                        }
                     }
                     .padding(.horizontal, 18)
                     .padding(.bottom, 36)
@@ -174,36 +233,99 @@ struct SettingsView: View {
                     .buttonStyle(.plain)
                 }
                 Spacer()
+                ColorPicker(
+                    "",
+                    selection: Binding(
+                        get: { s.useCustomAccent ? Color(hex: s.customAccentHex) : s.accentColor },
+                        set: { s.setCustomAccent(hex: $0.toHex()) }
+                    ),
+                    supportsOpacity: false
+                )
+                .labelsHidden()
+                .frame(width: 36, height: 36)
             }
             .padding(.top, 4)
+            if s.useCustomAccent {
+                Text(s.t("Couleur personnalisée active", "Custom accent active"))
+                    .font(.caption2)
+                    .foregroundStyle(s.accentColor)
+            }
         }
     }
 
-    // MARK: - Fond d'écran
+    // MARK: - Fond d'écran (séparé Verrouillé / Accueil, dégradé perso, import iPhone, flou & assombrissement)
     private var wallpaperCard: some View {
-        settingsCard(title: s.t("Fond d’écran", "Wallpaper"), icon: "photo.fill") {
+        let activeMode: XOSWallpaperMode = wallpaperTarget == .lock ? s.lockWallpaperMode : s.wallpaperMode
+        let activeGradIdx: Int = wallpaperTarget == .lock ? s.lockWallpaperGradientIndex : s.wallpaperGradientIndex
+        let activeCustomGrad: Bool = wallpaperTarget == .lock ? s.lockWallpaperCustomGradient : s.wallpaperCustomGradient
+        let activePhotoID: UUID? = wallpaperTarget == .lock ? s.lockWallpaperPhotoID : s.wallpaperPhotoID
+
+        return settingsCard(title: s.t("Fond d’écran", "Wallpaper"), icon: "photo.fill") {
+            // Cible : Les deux / Verrouillé / Accueil
             HStack(spacing: 8) {
-                pillOption(title: s.t("Défaut", "Default"), icon: nil, selected: s.wallpaperMode == .systemDefault) {
-                    s.setWallpaper(mode: .systemDefault)
+                pillOption(title: s.t("Les deux", "Both"), icon: nil, selected: wallpaperTarget == .both) {
+                    wallpaperTarget = .both
                 }
-                pillOption(title: s.t("Dégradé", "Gradient"), icon: nil, selected: s.wallpaperMode == .gradient) {
-                    s.setWallpaper(mode: .gradient, gradientIndex: s.wallpaperGradientIndex)
+                pillOption(title: s.t("Verrouillé", "Lock"), icon: nil, selected: wallpaperTarget == .lock) {
+                    wallpaperTarget = .lock
                 }
-                pillOption(title: s.t("Photo", "Photo"), icon: nil, selected: s.wallpaperMode == .photo) {
+                pillOption(title: s.t("Accueil", "Home"), icon: nil, selected: wallpaperTarget == .home) {
+                    wallpaperTarget = .home
+                }
+            }
+
+            // Type : Défaut / Dégradé / Photo
+            HStack(spacing: 8) {
+                pillOption(title: s.t("Défaut", "Default"), icon: nil, selected: activeMode == .systemDefault) {
+                    s.setWallpaper(mode: .systemDefault, customGradient: false, target: wallpaperTarget)
+                }
+                pillOption(title: s.t("Dégradé", "Gradient"), icon: nil, selected: activeMode == .gradient) {
+                    s.setWallpaper(mode: .gradient, gradientIndex: activeGradIdx, customGradient: activeCustomGrad, target: wallpaperTarget)
+                }
+                pillOption(title: s.t("Photo", "Photo"), icon: nil, selected: activeMode == .photo) {
                     if let first = s.photos.first {
-                        s.setWallpaper(mode: .photo, photoID: s.wallpaperPhotoID ?? first.id)
+                        s.setWallpaper(mode: .photo, photoID: activePhotoID ?? first.id, target: wallpaperTarget)
                     } else {
                         s.openApp("camera")
                     }
                 }
             }
 
-            if s.wallpaperMode == .gradient {
+            // Bouton import depuis la photothèque iPhone
+            PhotosPicker(selection: $pickedWallpaperItem, matching: .images) {
+                HStack(spacing: 8) {
+                    Image(systemName: "photo.badge.plus")
+                        .font(.subheadline.weight(.semibold))
+                    Text(s.t("Importer une image de l’iPhone", "Import image from iPhone"))
+                        .font(.subheadline.weight(.medium))
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 40)
+                .foregroundStyle(s.accentColor)
+                .background(s.accentColor.opacity(0.14), in: XOSAsymmetricShape(corner: 14, sharp: 4))
+                .overlay(XOSAsymmetricShape(corner: 14, sharp: 4).stroke(s.accentColor.opacity(0.45), lineWidth: 1))
+            }
+            .onChange(of: pickedWallpaperItem) { newItem in
+                guard let newItem else { return }
+                Task {
+                    if let data = try? await newItem.loadTransferable(type: Data.self),
+                       let uiImg = UIImage(data: data) {
+                        await MainActor.run {
+                            if let id = s.saveImportedPhoto(uiImg) {
+                                s.setWallpaper(mode: .photo, photoID: id, target: wallpaperTarget)
+                            }
+                            pickedWallpaperItem = nil
+                        }
+                    }
+                }
+            }
+
+            if activeMode == .gradient {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                     ForEach(xWallpaperGradients) { g in
-                        let selected = s.wallpaperGradientIndex == g.id
+                        let selected = !activeCustomGrad && activeGradIdx == g.id
                         Button {
-                            s.setWallpaper(mode: .gradient, gradientIndex: g.id)
+                            s.setWallpaper(mode: .gradient, gradientIndex: g.id, customGradient: false, target: wallpaperTarget)
                         } label: {
                             VStack(spacing: 6) {
                                 LinearGradient(colors: g.colors, startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -222,18 +344,69 @@ struct SettingsView: View {
                     }
                 }
                 .padding(.top, 4)
-            } else if s.wallpaperMode == .photo {
+
+                // Dégradé personnalisé
+                VStack(alignment: .leading, spacing: 8) {
+                    Button {
+                        s.setWallpaper(mode: .gradient, customGradient: true, target: wallpaperTarget)
+                    } label: {
+                        HStack {
+                            Image(systemName: "slider.horizontal.3")
+                            Text(s.t("Dégradé personnalisé", "Custom gradient"))
+                                .font(.caption.weight(.semibold))
+                            Spacer()
+                            if activeCustomGrad {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundStyle(s.accentColor)
+                            }
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(height: 36)
+                        .background(
+                            LinearGradient(
+                                colors: [Color(hex: s.customGradColor1Hex).opacity(0.45), Color(hex: s.customGradColor2Hex).opacity(0.45)],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            ),
+                            in: XOSAsymmetricShape(corner: 12, sharp: 3)
+                        )
+                    }
+                    .buttonStyle(.plain)
+
+                    if activeCustomGrad {
+                        HStack(spacing: 16) {
+                            ColorPicker(
+                                s.t("Couleur 1", "Color 1"),
+                                selection: Binding(
+                                    get: { Color(hex: s.customGradColor1Hex) },
+                                    set: { s.setCustomGradientColors(hex1: $0.toHex(), hex2: s.customGradColor2Hex) }
+                                ),
+                                supportsOpacity: false
+                            )
+                            ColorPicker(
+                                s.t("Couleur 2", "Color 2"),
+                                selection: Binding(
+                                    get: { Color(hex: s.customGradColor2Hex) },
+                                    set: { s.setCustomGradientColors(hex1: s.customGradColor1Hex, hex2: $0.toHex()) }
+                                ),
+                                supportsOpacity: false
+                            )
+                        }
+                        .font(.caption)
+                    }
+                }
+            } else if activeMode == .photo {
                 if s.photos.isEmpty {
-                    Text(s.t("Prends une photo dans Caméra pour l’utiliser en fond d’écran.", "Take a photo in Camera to use it as wallpaper."))
+                    Text(s.t("Prends ou importe une photo pour l’utiliser en fond d’écran.", "Take or import a photo to use it as wallpaper."))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 10) {
                             ForEach(s.photos.prefix(12)) { photo in
-                                let selected = s.wallpaperPhotoID == photo.id
+                                let selected = activePhotoID == photo.id
                                 Button {
-                                    s.setWallpaper(mode: .photo, photoID: photo.id)
+                                    s.setWallpaper(mode: .photo, photoID: photo.id, target: wallpaperTarget)
                                 } label: {
                                     if let img = s.loadPhotoImage(photo.filename) {
                                         Image(uiImage: img)
@@ -253,6 +426,45 @@ struct SettingsView: View {
                         .padding(.vertical, 2)
                     }
                 }
+            }
+
+            Divider().opacity(0.2)
+
+            // Réglages Assombrissement & Flou
+            VStack(spacing: 8) {
+                HStack {
+                    Text(s.t("Assombrissement", "Dimming"))
+                        .font(.caption)
+                    Spacer()
+                    Text("\(Int((s.wallpaperDim * 100).rounded()))%")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(s.accentColor)
+                }
+                Slider(
+                    value: Binding(
+                        get: { s.wallpaperDim },
+                        set: { s.setWallpaperEffects(dim: $0) }
+                    ),
+                    in: 0.0...0.7
+                )
+                .tint(s.accentColor)
+
+                HStack {
+                    Text(s.t("Flou", "Blur"))
+                        .font(.caption)
+                    Spacer()
+                    Text("\(Int(s.wallpaperBlur.rounded()))")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(s.accentColor)
+                }
+                Slider(
+                    value: Binding(
+                        get: { s.wallpaperBlur },
+                        set: { s.setWallpaperEffects(blur: $0) }
+                    ),
+                    in: 0.0...24.0
+                )
+                .tint(s.accentColor)
             }
         }
     }
@@ -278,6 +490,17 @@ struct SettingsView: View {
                     set: { s.setHomeWidgets(timer: $0) }
                 ))
                 .tint(s.accentColor)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(s.t("Taille des widgets", "Widget size"))
+                        .font(.caption)
+                        .opacity(0.65)
+                    HStack(spacing: 8) {
+                        widgetSizePill(.compact, title: s.t("Compact", "Compact"))
+                        widgetSizePill(.standard, title: s.t("Standard", "Standard"))
+                        widgetSizePill(.large, title: s.t("Grand", "Large"))
+                    }
+                }
 
                 Divider().opacity(0.2)
 
@@ -648,6 +871,48 @@ struct SettingsView: View {
             lockError = nil
             return true
         }
+    }
+
+    private func matchesSearch(_ title: String) -> Bool {
+        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if q.isEmpty { return true }
+        return title.localizedCaseInsensitiveContains(q)
+    }
+
+    private func matchesAny(_ keywords: [String]) -> Bool {
+        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if q.isEmpty { return true }
+        return keywords.contains { $0.localizedCaseInsensitiveContains(q) }
+    }
+
+    private func sectionHeader(_ title: String) -> some View {
+        HStack {
+            Text(title)
+                .font(.caption.weight(.bold))
+                .textCase(.uppercase)
+                .tracking(1.1)
+                .foregroundStyle(s.accentColor)
+            Spacer()
+        }
+        .padding(.horizontal, 6)
+        .padding(.top, 4)
+    }
+
+    private func widgetSizePill(_ size: XOSWidgetSize, title: String) -> some View {
+        let selected = s.homeWidgetSize == size
+        return Button {
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                s.setHomeWidgetSize(size)
+            }
+        } label: {
+            Text(title)
+                .font(.caption.weight(.medium))
+                .frame(maxWidth: .infinity)
+                .frame(height: 36)
+                .foregroundStyle(selected ? .white : .primary)
+                .background(selected ? s.accentColor : Color.primary.opacity(0.07), in: Capsule())
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Helpers UI

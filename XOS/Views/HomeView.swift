@@ -2,24 +2,31 @@ import SwiftUI
 import UIKit
 
 /// Étape 3 de XOS : Écran d'accueil (Style 1 : verre fumé asymétrique)
-/// - Mode navigation par défaut : toucher une app pour l'ouvrir, glisser entre les pages
-/// - Mode modification (appui long sur une icône OU sur un espace vide) :
-///   - Glisser-déposer réel avec cases libres (les trous sont autorisés) et décalage intelligent
-///   - Bordure lumineuse Style 1 + léger tremblement + bouton OK en haut
-///   - Historique Annuler / Rétablir + sauvegarde et chargement d'écrans d'accueil
+/// - Barre de statut XOS masquée
+/// - Widgets Heure, Batterie et Minuteur avec taille réglable (Compact / Standard / Grand)
+/// - Mode modification persistant (s.isHomeEditing) : ne se ferme qu'avec le bouton OK
+/// - Appui long 1,5 s : déclenchement automatique PENDANT que le doigt est encore appuyé
+/// - Pas de contour bleu autour des icônes en mode édition
+/// - Glisser-déposer avec changement de page en maintenant sur le bord + réinitialisation propre anti-gel
+/// - Pages vides de fin supprimées uniquement en quittant le mode édition avec OK
 struct HomeView: View {
     @EnvironmentObject var s: XOSState
 
-    @State private var isEditing = false
     @State private var wigglePhase = false
     @State private var currentPage = 0
     @State private var extraPages = 0
+
+    // Appui long auto-déclenché à 1,5 s (sans attendre le relâchement)
+    @State private var holdEditWork: DispatchWorkItem? = nil
+    @State private var holdStartPoint: CGPoint? = nil
 
     // État du glisser-déposer
     @State private var draggingSlot: Int? = nil
     @State private var dragLocation: CGPoint = .zero
     @State private var dragStartCenter: CGPoint = .zero
     @State private var hoveredSlot: Int? = nil
+    @State private var edgePageWork: DispatchWorkItem? = nil
+    @State private var edgePageDirection: Int = 0
 
     // Sauvegarde / chargement d'écrans d'accueil
     @State private var showLayoutsSheet = false
@@ -37,10 +44,13 @@ struct HomeView: View {
         GeometryReader { geo in
             let cols = max(2, min(s.gridColumns, 6))
             let rows = max(2, min(s.gridRows, 7))
-            let effectiveRows = hasAnyWidget ? max(2, rows - 1) : rows
-            let slotsPerPage = cols * effectiveRows
-            let usedPages = max(1, Int(ceil(Double(max(1, s.homeSlots.count)) / Double(max(1, slotsPerPage)))))
-            let pageCount = max(usedPages, usedPages + extraPages)
+            let effectiveRows = hasAnyWidget ? max(2, rows - (s.homeWidgetSize == .large ? 2 : 1)) : rows
+            let slotsPerPage = max(1, cols * effectiveRows)
+            let usedPages = max(1, Int(ceil(Double(max(1, s.homeSlots.count)) / Double(slotsPerPage))))
+            let maxExtra = 1
+            let clampedExtra = min(extraPages, maxExtra)
+            let pageCount = max(usedPages, usedPages + clampedExtra)
+            let safePage = max(0, min(currentPage, pageCount - 1))
 
             let spacing: CGFloat = cols >= 5 ? 10 : 14
             let horizontalPadding: CGFloat = 20
@@ -50,27 +60,26 @@ struct HomeView: View {
             let cellHeight: CGFloat = tileSize + (s.showAppLabels ? 22 : 6)
 
             VStack(spacing: 0) {
-                statusBar
-                    .padding(.horizontal, 22)
-                    .padding(.top, 14)
-                    .padding(.bottom, 12)
-
-                if isEditing {
-                    editToolbar(pageCount: pageCount)
+                if s.isHomeEditing {
+                    editToolbar(pageCount: pageCount, slotsPerPage: slotsPerPage)
                         .padding(.horizontal, horizontalPadding)
+                        .padding(.top, 14)
                         .padding(.bottom, 12)
                         .transition(.move(edge: .top).combined(with: .opacity))
                 } else if hasAnyWidget {
                     widgetsStrip
                         .padding(.horizontal, horizontalPadding)
+                        .padding(.top, 16)
                         .padding(.bottom, 16)
                         .transition(.opacity)
+                } else {
+                    Spacer().frame(height: 18)
                 }
 
-                // Zone de pages (navigation normale = TabView paginé ; édition = page active interactive avec drag-and-drop)
-                if isEditing {
+                // Zone de pages
+                if s.isHomeEditing {
                     editGridPage(
-                        pageIndex: currentPage,
+                        pageIndex: safePage,
                         pageCount: pageCount,
                         cols: cols,
                         rows: effectiveRows,
@@ -100,24 +109,49 @@ struct HomeView: View {
                     }
                     .tabViewStyle(.page(indexDisplayMode: pageCount > 1 ? .automatic : .never))
                     .indexViewStyle(.page(backgroundDisplayMode: .never))
+                    .simultaneousGesture(
+                        DragGesture(minimumDistance: 0)
+                            .onChanged { value in
+                                guard !s.isHomeEditing else { return }
+                                if holdStartPoint == nil {
+                                    holdStartPoint = value.startLocation
+                                    scheduleEditHold()
+                                } else {
+                                    let dist = hypot(value.translation.width, value.translation.height)
+                                    if dist > 12 {
+                                        cancelEditHold()
+                                    }
+                                }
+                            }
+                            .onEnded { _ in
+                                cancelEditHold()
+                            }
+                    )
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .contentShape(Rectangle())
-            .onLongPressGesture(minimumDuration: 0.48) {
-                if !isEditing {
-                    enterEditMode()
+            .onChange(of: pageCount) { newCount in
+                if currentPage >= newCount {
+                    currentPage = max(0, newCount - 1)
                 }
             }
         }
-        .animation(.spring(response: 0.34, dampingFraction: 0.85), value: isEditing)
-        .onChange(of: isEditing) { editing in
+        .animation(.spring(response: 0.34, dampingFraction: 0.85), value: s.isHomeEditing)
+        .onAppear {
+            if s.isHomeEditing {
+                startWiggle()
+            }
+        }
+        .onDisappear {
+            cancelEditHold()
+            resetDragState()
+        }
+        .onChange(of: s.isHomeEditing) { editing in
             if editing {
                 startWiggle()
             } else {
                 wigglePhase = false
-                draggingSlot = nil
-                hoveredSlot = nil
+                resetDragState()
                 extraPages = 0
             }
         }
@@ -127,6 +161,34 @@ struct HomeView: View {
                 .preferredColorScheme(s.isDark ? .dark : .light)
                 .environment(\.colorScheme, s.isDark ? .dark : .light)
         }
+    }
+
+    // MARK: - Appui long automatique 1,5 s (sans attendre le relâchement)
+    private func scheduleEditHold() {
+        cancelEditHold()
+        let work = DispatchWorkItem {
+            guard !s.isHomeEditing else { return }
+            holdStartPoint = nil
+            holdEditWork = nil
+            enterEditMode()
+        }
+        holdEditWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: work)
+    }
+
+    private func cancelEditHold() {
+        holdEditWork?.cancel()
+        holdEditWork = nil
+        holdStartPoint = nil
+    }
+
+    private func resetDragState() {
+        edgePageWork?.cancel()
+        edgePageWork = nil
+        edgePageDirection = 0
+        draggingSlot = nil
+        hoveredSlot = nil
+        dragLocation = .zero
     }
 
     // MARK: - Mode navigation normal
@@ -152,6 +214,7 @@ struct HomeView: View {
 
                     if let id = appID, let app = lookup[id] {
                         Button {
+                            cancelEditHold()
                             withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
                                 s.openApp(app.id)
                             }
@@ -169,19 +232,10 @@ struct HomeView: View {
                             .frame(height: cellHeight, alignment: .top)
                         }
                         .buttonStyle(.plain)
-                        .simultaneousGesture(
-                            LongPressGesture(minimumDuration: 0.45)
-                                .onEnded { _ in
-                                    enterEditMode()
-                                }
-                        )
                     } else {
                         Color.clear
                             .frame(width: tileSize, height: cellHeight)
                             .contentShape(Rectangle())
-                            .onLongPressGesture(minimumDuration: 0.45) {
-                                enterEditMode()
-                            }
                     }
                 }
             }
@@ -190,7 +244,7 @@ struct HomeView: View {
         }
     }
 
-    // MARK: - Mode modification (glisser-déposer réel avec cases libres)
+    // MARK: - Mode modification (glisser-déposer sans contour bleu + bord change de page)
     private func editGridPage(
         pageIndex: Int,
         pageCount: Int,
@@ -231,8 +285,49 @@ struct HomeView: View {
                 return idx < slotsPerPage ? idx : nil
             }
 
+            func checkEdgeSwitch(x: CGFloat) {
+                let edgeThreshold: CGFloat = 28
+                let desiredDir: Int
+                if x < edgeThreshold && currentPage > 0 {
+                    desiredDir = -1
+                } else if x > gridGeo.size.width - edgeThreshold {
+                    desiredDir = 1
+                } else {
+                    desiredDir = 0
+                }
+
+                if desiredDir == 0 {
+                    edgePageWork?.cancel()
+                    edgePageWork = nil
+                    edgePageDirection = 0
+                    return
+                }
+                if desiredDir == edgePageDirection && edgePageWork != nil { return }
+                edgePageWork?.cancel()
+                edgePageDirection = desiredDir
+                let work = DispatchWorkItem {
+                    guard draggingSlot != nil else { return }
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) {
+                        if desiredDir < 0 && currentPage > 0 {
+                            currentPage -= 1
+                        } else if desiredDir > 0 {
+                            if currentPage + 1 >= pageCount && extraPages < 1 {
+                                extraPages = 1
+                            }
+                            if currentPage + 1 < max(pageCount, currentPage + 2) {
+                                currentPage += 1
+                            }
+                        }
+                    }
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    edgePageWork = nil
+                    edgePageDirection = 0
+                }
+                edgePageWork = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.55, execute: work)
+            }
+
             return ZStack(alignment: .topLeading) {
-                // Cases (libres et occupées)
                 ForEach(0..<slotsPerPage, id: \.self) { localIdx in
                     let globalSlot = startSlot + localIdx
                     let appID = globalSlot < s.homeSlots.count ? s.homeSlots[globalSlot] : nil
@@ -241,20 +336,21 @@ struct HomeView: View {
                     let isDraggingThis = draggingSlot == globalSlot
 
                     ZStack {
-                        // Emplacement cible lumineux Style 1
+                        // Case libre en pointillés (cible discrète uniquement pendant le glisser)
                         XOSAsymmetricShape(corner: s.iconShape == .square ? 8 : 18, sharp: 4)
                             .stroke(
-                                isTarget ? s.accentColor : Color.primary.opacity(appID == nil ? 0.14 : 0.0),
-                                style: StrokeStyle(lineWidth: isTarget ? 2.2 : 1.0, dash: isTarget ? [] : [4, 4])
+                                isTarget ? Color.white.opacity(0.65) : Color.primary.opacity(appID == nil ? 0.14 : 0.0),
+                                style: StrokeStyle(lineWidth: isTarget ? 1.8 : 1.0, dash: isTarget ? [] : [4, 4])
                             )
                             .background(
                                 XOSAsymmetricShape(corner: s.iconShape == .square ? 8 : 18, sharp: 4)
-                                    .fill(isTarget ? s.accentColor.opacity(0.18) : Color.clear)
+                                    .fill(isTarget ? Color.white.opacity(0.1) : Color.clear)
                             )
                             .frame(width: tileSize + 8, height: tileSize + 8)
                             .offset(y: s.showAppLabels ? -8 : 0)
 
                         if let id = appID, let app = lookup[id], !isDraggingThis {
+                            // AUCUN contour bleu autour des icônes en mode édition
                             XOSAppIconTile(
                                 app: app,
                                 label: s.appName(app),
@@ -264,12 +360,6 @@ struct HomeView: View {
                                 accent: s.accentColor,
                                 showLabel: s.showAppLabels,
                                 badgeCount: s.badgeCount(for: app.id)
-                            )
-                            .overlay(
-                                XOSAsymmetricShape(corner: s.iconShape == .square ? 8 : 18, sharp: 4)
-                                    .stroke(s.accentColor.opacity(0.75), lineWidth: 1.5)
-                                    .frame(width: tileSize + 6, height: tileSize + 6)
-                                    .offset(y: s.showAppLabels ? -9 : 0)
                             )
                             .rotationEffect(.degrees(wigglePhase ? (localIdx % 2 == 0 ? 1.8 : -1.8) : (localIdx % 2 == 0 ? -1.8 : 1.8)))
                             .contentShape(Rectangle())
@@ -282,6 +372,7 @@ struct HomeView: View {
                                             UIImpactFeedbackGenerator(style: .light).impactOccurred()
                                         }
                                         dragLocation = value.location
+                                        checkEdgeSwitch(x: value.location.x)
                                         if let targetLocal = localIndexFor(point: value.location) {
                                             hoveredSlot = startSlot + targetLocal
                                         } else {
@@ -289,8 +380,11 @@ struct HomeView: View {
                                         }
                                     }
                                     .onEnded { value in
-                                        if let from = draggingSlot, let targetLocal = localIndexFor(point: value.location) {
-                                            let to = startSlot + targetLocal
+                                        let fromSlot = draggingSlot
+                                        let targetLocal = localIndexFor(point: value.location)
+                                        resetDragState()
+                                        if let from = fromSlot, let tLocal = targetLocal {
+                                            let to = currentPage * slotsPerPage + tLocal
                                             if to != from {
                                                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                                                 withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
@@ -298,8 +392,6 @@ struct HomeView: View {
                                                 }
                                             }
                                         }
-                                        draggingSlot = nil
-                                        hoveredSlot = nil
                                     }
                             )
                         }
@@ -324,7 +416,7 @@ struct HomeView: View {
                         badgeCount: s.badgeCount(for: app.id)
                     )
                     .scaleEffect(1.12)
-                    .shadow(color: s.accentColor.opacity(0.55), radius: 18, y: 8)
+                    .shadow(color: Color.black.opacity(0.45), radius: 16, y: 8)
                     .position(dragLocation == .zero ? dragStartCenter : dragLocation)
                     .allowsHitTesting(false)
                     .zIndex(100)
@@ -334,7 +426,7 @@ struct HomeView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .overlay(alignment: .bottom) {
-            // Sélecteur de page pendant l'édition (+ Page libre)
+            // Sélecteur de page pendant l'édition (+ 1 page libre maximum)
             HStack(spacing: 12) {
                 Button {
                     if currentPage > 0 { currentPage -= 1 }
@@ -354,8 +446,8 @@ struct HomeView: View {
                 Button {
                     if currentPage + 1 < pageCount {
                         currentPage += 1
-                    } else {
-                        extraPages += 1
+                    } else if extraPages < 1 {
+                        extraPages = 1
                         currentPage += 1
                     }
                 } label: {
@@ -364,6 +456,8 @@ struct HomeView: View {
                         .frame(width: 32, height: 32)
                 }
                 .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: s.accentColor, corner: 10, sharp: 3))
+                .disabled(currentPage + 1 >= pageCount && extraPages >= 1)
+                .opacity(currentPage + 1 >= pageCount && extraPages >= 1 ? 0.35 : 1)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
@@ -373,7 +467,7 @@ struct HomeView: View {
     }
 
     // MARK: - Barre du mode modification
-    private func editToolbar(pageCount: Int) -> some View {
+    private func editToolbar(pageCount: Int, slotsPerPage: Int) -> some View {
         HStack(spacing: 8) {
             Button {
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
@@ -415,7 +509,10 @@ struct HomeView: View {
 
             Button {
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
-                    isEditing = false
+                    resetDragState()
+                    extraPages = 0
+                    s.trimTrailingEmptyHomePages(slotsPerPage: slotsPerPage)
+                    s.isHomeEditing = false
                 }
             } label: {
                 Text(s.t("OK", "Done"))
@@ -526,7 +623,7 @@ struct HomeView: View {
     private func enterEditMode() {
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
-            isEditing = true
+            s.isHomeEditing = true
         }
     }
 
@@ -544,23 +641,27 @@ struct HomeView: View {
         return f.string(from: d)
     }
 
-    // MARK: - Petits widgets Style 1 (Heure, Batterie, Minuteur)
+    // MARK: - Widgets Style 1 avec taille réglable (Compact / Standard / Grand)
     private var widgetsStrip: some View {
-        HStack(spacing: 10) {
+        let pad: CGFloat = s.homeWidgetSize == .compact ? 8 : (s.homeWidgetSize == .large ? 16 : 12)
+        let fontSize: CGFloat = s.homeWidgetSize == .compact ? 16 : (s.homeWidgetSize == .large ? 26 : 20)
+        let corner: CGFloat = s.homeWidgetSize == .compact ? 15 : (s.homeWidgetSize == .large ? 26 : 20)
+
+        return HStack(spacing: 10) {
             if s.showHomeClockWidget {
                 TimelineView(.everyMinute) { ctx in
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: s.homeWidgetSize == .large ? 8 : 4) {
                         Label(s.t("Heure", "Time"), systemImage: "clock.fill")
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(s.accentColor)
                             .labelStyle(.titleAndIcon)
                         Text(timeString(ctx.date))
-                            .font(.system(size: 20, weight: .semibold, design: .rounded))
+                            .font(.system(size: fontSize, weight: .semibold, design: .rounded))
                             .monospacedDigit()
                     }
-                    .padding(12)
+                    .padding(pad)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 20, sharp: 5, glowIntensity: 0.75)
+                    .xosCard(isDark: s.isDark, accent: s.accentColor, corner: corner, sharp: 5, glowIntensity: 0.75)
                 }
                 .onTapGesture {
                     withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
@@ -571,82 +672,38 @@ struct HomeView: View {
 
             if s.showHomeBatteryWidget {
                 let level = currentBatteryPercent()
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: s.homeWidgetSize == .large ? 8 : 4) {
                     Label(s.t("Batterie", "Battery"), systemImage: level <= 20 ? "battery.25" : "battery.100")
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(level <= 20 ? .red : s.accentColor)
                         .labelStyle(.titleAndIcon)
                     Text("\(level)%")
-                        .font(.system(size: 20, weight: .semibold, design: .rounded))
+                        .font(.system(size: fontSize, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                 }
-                .padding(12)
+                .padding(pad)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 20, sharp: 5, glowIntensity: 0.75)
+                .xosCard(isDark: s.isDark, accent: s.accentColor, corner: corner, sharp: 5, glowIntensity: 0.75)
             }
 
             if s.showHomeTimerWidget {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: s.homeWidgetSize == .large ? 8 : 4) {
                     Label(s.t("Minuteur", "Timer"), systemImage: s.timerRunning ? "timer.circle.fill" : "timer")
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(s.timerRunning ? s.accentColor : .secondary)
                         .labelStyle(.titleAndIcon)
                     Text(formatTimer(s.timerRemainingSeconds))
-                        .font(.system(size: 20, weight: .semibold, design: .rounded))
+                        .font(.system(size: fontSize, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                 }
-                .padding(12)
+                .padding(pad)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 20, sharp: 5, glowIntensity: s.timerRunning ? 1.05 : 0.65)
+                .xosCard(isDark: s.isDark, accent: s.accentColor, corner: corner, sharp: 5, glowIntensity: s.timerRunning ? 1.05 : 0.65)
                 .onTapGesture {
                     withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
                         s.openApp("clock")
                     }
                 }
-            }
-        }
-    }
-
-    // MARK: - Barre de statut
-    private var statusBar: some View {
-        TimelineView(.everyMinute) { ctx in
-            HStack(spacing: 8) {
-                Text(timeString(ctx.date))
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-
-                Spacer()
-
-                Image(systemName: "wifi")
-                    .font(.system(size: 13, weight: .semibold))
-                    .opacity(0.85)
-
-                Text("5G")
-                    .font(.system(size: 12, weight: .bold))
-                    .opacity(0.85)
-
-                batteryView
-            }
-            .foregroundStyle(.primary)
-        }
-    }
-
-    private var batteryView: some View {
-        let level = currentBatteryPercent()
-        return HStack(spacing: 4) {
-            Text("\(level)%")
-                .font(.system(size: 12, weight: .medium))
-                .monospacedDigit()
-                .opacity(0.85)
-
-            ZStack(alignment: .leading) {
-                RoundedRectangle(cornerRadius: 3)
-                    .stroke(Color.primary.opacity(0.65), lineWidth: 1)
-                    .frame(width: 22, height: 11)
-                RoundedRectangle(cornerRadius: 1.5)
-                    .fill(level <= 20 ? Color.red : Color.primary)
-                    .frame(width: max(2, 18 * CGFloat(level) / 100), height: 7)
-                    .padding(.leading, 2)
             }
         }
     }

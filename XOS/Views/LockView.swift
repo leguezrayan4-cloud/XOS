@@ -29,38 +29,7 @@ struct LockView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .contentShape(Rectangle())
-        .gesture(
-            DragGesture(minimumDistance: 10)
-                .onChanged { v in
-                    guard !showAuth && !showCameraOverlay else { return }
-                    let dy = v.translation.height
-                    let dx = v.translation.width
-                    if dy < 0 && abs(dy) > abs(dx) * 0.7 {
-                        unlockDragY = dy
-                    } else if dy >= 0 {
-                        unlockDragY = 0
-                    }
-                }
-                .onEnded { v in
-                    guard !showAuth && !showCameraOverlay else {
-                        unlockDragY = 0
-                        return
-                    }
-                    let dy = v.translation.height
-                    let pred = v.predictedEndTranslation.height
-                    if dy < -125 || (dy < -40 && pred < -260) {
-                        withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
-                            unlockDragY = 0
-                            attemptUnlock()
-                        }
-                    } else {
-                        withAnimation(.spring(response: 0.42, dampingFraction: 0.78)) {
-                            unlockDragY = 0
-                        }
-                    }
-                }
-        )
+        .persistentSystemOverlays(.hidden)
         .animation(.spring(response: 0.4, dampingFraction: 0.86), value: showAuth)
         .animation(.spring(response: 0.36, dampingFraction: 0.88), value: showCameraOverlay)
         .onChange(of: s.unlockRequestID) { _ in
@@ -70,89 +39,77 @@ struct LockView: View {
         }
     }
 
-    private var unlockProgress: CGFloat {
-        min(1.0, max(0.0, -unlockDragY / 240.0))
-    }
-
-    // MARK: - Écran verrouillé (XOS Parallax Lift continu)
+    // MARK: - Écran verrouillé (déverrouillage uniquement via le Coin X _|)
     private var lockedContent: some View {
-        let p = unlockProgress
-        return VStack(spacing: 0) {
-            TimelineView(.everyMinute) { ctx in
-                VStack(spacing: 8) {
-                    HStack(alignment: .center, spacing: 18) {
-                        Text(weekdayShort(ctx.date))
-                            .font(.system(size: 18, weight: .medium))
-                            .opacity(0.75)
-                            .frame(minWidth: 46, alignment: .trailing)
+        ZStack(alignment: .bottomTrailing) {
+            VStack(spacing: 0) {
+                TimelineView(.everyMinute) { ctx in
+                    VStack(spacing: 8) {
+                        HStack(alignment: .center, spacing: 18) {
+                            Text(weekdayShort(ctx.date))
+                                .font(.system(size: 18, weight: .medium))
+                                .opacity(0.75)
+                                .frame(minWidth: 46, alignment: .trailing)
 
-                        Text(timeText(ctx.date))
-                            .font(.system(size: 86, weight: .thin, design: .rounded))
-                            .tracking(-3)
+                            Text(timeText(ctx.date))
+                                .font(.system(size: 86, weight: .thin, design: .rounded))
+                                .tracking(-3)
 
-                        Text(monthShort(ctx.date))
-                            .font(.system(size: 18, weight: .medium))
-                            .opacity(0.75)
-                            .frame(minWidth: 46, alignment: .leading)
+                            Text(monthShort(ctx.date))
+                                .font(.system(size: 18, weight: .medium))
+                                .opacity(0.75)
+                                .frame(minWidth: 46, alignment: .leading)
+                        }
+
+                        Text(dayNumber(ctx.date))
+                            .font(.system(size: 22, weight: .semibold, design: .rounded))
+                            .foregroundStyle(s.accentColor)
                     }
+                }
+                .padding(.top, 92)
 
-                    Text(dayNumber(ctx.date))
-                        .font(.system(size: 22, weight: .semibold, design: .rounded))
+                Spacer()
+
+                if !s.notifications.isEmpty {
+                    ScrollView(showsIndicators: false) {
+                        XOSNotificationStackList(isLockScreen: true)
+                            .padding(.horizontal, 18)
+                            .padding(.top, 6)
+                            .padding(.bottom, 12)
+                    }
+                    .frame(maxHeight: 280)
+                }
+
+                // Raccourcis bas (personnalisables : lampe, caméra ou rien)
+                HStack {
+                    shortcutButton(for: s.leftShortcut)
+                    Spacer()
+                    shortcutButton(for: s.rightShortcut)
+                }
+                .padding(.horizontal, 34)
+                .padding(.bottom, 62)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            // Message d'aide affiché la première fois à côté du Coin X
+            if !s.hasSeenCornerUnlockHint {
+                HStack(spacing: 6) {
+                    Text(s.t("Glisse vers le haut pour déverrouiller", "Swipe up to unlock"))
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.white.opacity(0.92))
+                    Image(systemName: "arrow.up")
+                        .font(.caption2.weight(.bold))
                         .foregroundStyle(s.accentColor)
                 }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .xosCard(isDark: true, accent: s.accentColor, corner: 14, sharp: 4, glowIntensity: 0.85)
+                .padding(.trailing, 54)
+                .padding(.bottom, 14)
+                .allowsHitTesting(false)
+                .transition(.opacity.combined(with: .move(edge: .trailing)))
             }
-            .padding(.top, 92)
-            .offset(y: unlockDragY * 0.52)
-            .scaleEffect(1.0 - p * 0.08)
-            .opacity(1.0 - Double(p) * 0.62)
-
-            Spacer()
-
-            if !s.notifications.isEmpty {
-                ScrollView(showsIndicators: false) {
-                    XOSNotificationStackList(isLockScreen: true)
-                        .padding(.horizontal, 18)
-                        .padding(.top, 6)
-                        .padding(.bottom, 12)
-                }
-                .frame(maxHeight: 280)
-                .offset(y: unlockDragY * 0.24)
-                .opacity(1.0 - Double(p) * 0.72)
-            }
-
-            // Indicateur lumineux discret de progression XOS (visible uniquement pendant le glissement)
-            if p > 0.03 {
-                Capsule()
-                    .fill(s.accentColor)
-                    .frame(width: 44 + p * 84, height: 4)
-                    .shadow(color: s.accentColor.opacity(0.65), radius: 8)
-                    .opacity(Double(min(1.0, p * 1.4)))
-                    .padding(.bottom, 12)
-            }
-
-            // Raccourcis bas (personnalisables : lampe, caméra ou rien)
-            HStack {
-                shortcutButton(for: s.leftShortcut)
-                Spacer()
-                shortcutButton(for: s.rightShortcut)
-            }
-            .padding(.horizontal, 34)
-            .padding(.bottom, 62)
-            .opacity(max(0.0, 1.0 - Double(p) * 1.5))
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(
-            RadialGradient(
-                colors: [
-                    s.accentColor.opacity(Double(p) * 0.22),
-                    Color.clear
-                ],
-                center: .bottom,
-                startRadius: 20,
-                endRadius: 420
-            )
-            .ignoresSafeArea()
-        )
     }
 
     @ViewBuilder

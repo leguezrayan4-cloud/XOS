@@ -6,6 +6,7 @@ import UIKit
 
 enum XOSCameraFilter: String, CaseIterable, Identifiable {
     case normal = "Normal"
+    case vivid = "Vif"
     case mono = "Mono"
     case noir = "Noir"
     case cool = "Froid"
@@ -13,8 +14,30 @@ enum XOSCameraFilter: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-/// Application Caméra réelle de XOS (AVFoundation)
-/// Enregistre les photos localement dans l'app Photos de XOS.
+enum XOSFlashMode: String, CaseIterable, Identifiable {
+    case off, auto, on
+    var id: String { rawValue }
+    var icon: String {
+        switch self {
+        case .off: return "bolt.slash.fill"
+        case .auto: return "bolt.badge.a.fill"
+        case .on: return "bolt.fill"
+        }
+    }
+    var avMode: AVCaptureDevice.FlashMode {
+        switch self {
+        case .off: return .off
+        case .auto: return .auto
+        case .on: return .on
+        }
+    }
+}
+
+/// Application Caméra réelle de XOS (AVFoundation sécurisée)
+/// - Flash Auto / Activé / Désactivé
+/// - Minuteur 0 s / 3 s / 10 s avec compte à rebours
+/// - Zoom 1x / 2x / 3x + pincement
+/// - Grille règle des tiers, caméra avant/arrière, filtres (dont Vif), miniature vers Photos
 struct CameraView: View {
     @EnvironmentObject var s: XOSState
     @StateObject private var model = XOSCameraModel()
@@ -23,7 +46,12 @@ struct CameraView: View {
     var onOpenPhotos: (() -> Void)? = nil
 
     @State private var showGrid = false
-    @State private var flashOn = false
+    @State private var flashMode: XOSFlashMode = .off
+    @State private var timerSeconds: Int = 0
+    @State private var countdown: Int = 0
+    @State private var timerWork: DispatchWorkItem? = nil
+    @State private var zoomFactor: CGFloat = 1.0
+    @State private var baseZoomFactor: CGFloat = 1.0
     @State private var selectedFilter: XOSCameraFilter = .normal
     @State private var shutterFlash = false
 
@@ -35,6 +63,17 @@ struct CameraView: View {
             if model.authorized {
                 CameraPreviewLayer(session: model.session)
                     .ignoresSafeArea()
+                    .gesture(
+                        MagnificationGesture()
+                            .onChanged { value in
+                                let target = max(1.0, min(5.0, baseZoomFactor * value))
+                                zoomFactor = target
+                                model.setZoom(target)
+                            }
+                            .onEnded { _ in
+                                baseZoomFactor = zoomFactor
+                            }
+                    )
             } else if model.checkedPermission {
                 VStack(spacing: 14) {
                     Image(systemName: "camera.fill")
@@ -68,6 +107,15 @@ struct CameraView: View {
                     .allowsHitTesting(false)
             }
 
+            // Compte à rebours minuteur
+            if countdown > 0 {
+                Text("\(countdown)")
+                    .font(.system(size: 88, weight: .thin, design: .rounded))
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.55), radius: 14)
+                    .transition(.scale.combined(with: .opacity))
+            }
+
             // Flash blanc à la capture
             if shutterFlash {
                 Color.white
@@ -79,7 +127,7 @@ struct CameraView: View {
             // Commandes superposées
             VStack(spacing: 0) {
                 // Barre supérieure
-                HStack(spacing: 12) {
+                HStack(spacing: 10) {
                     Button(action: onClose) {
                         Image(systemName: "chevron.left")
                             .font(.system(size: 16, weight: .semibold))
@@ -91,17 +139,45 @@ struct CameraView: View {
 
                     Spacer()
 
+                    // Flash Auto / On / Off
                     Button {
-                        flashOn.toggle()
+                        switch flashMode {
+                        case .off: flashMode = .auto
+                        case .auto: flashMode = .on
+                        case .on: flashMode = .off
+                        }
                     } label: {
-                        Image(systemName: flashOn ? "bolt.fill" : "bolt.slash.fill")
+                        Image(systemName: flashMode.icon)
                             .font(.system(size: 16))
-                            .foregroundStyle(flashOn ? .yellow : .white)
+                            .foregroundStyle(flashMode == .off ? .white : .yellow)
                             .frame(width: 40, height: 40)
                             .background(Color.black.opacity(0.45), in: Circle())
                     }
                     .buttonStyle(.plain)
 
+                    // Minuteur 0 / 3 / 10 s
+                    Button {
+                        cancelTimer()
+                        if timerSeconds == 0 { timerSeconds = 3 }
+                        else if timerSeconds == 3 { timerSeconds = 10 }
+                        else { timerSeconds = 0 }
+                    } label: {
+                        HStack(spacing: 3) {
+                            Image(systemName: "timer")
+                                .font(.system(size: 14))
+                            if timerSeconds > 0 {
+                                Text("\(timerSeconds)s")
+                                    .font(.caption2.weight(.bold))
+                            }
+                        }
+                        .foregroundStyle(timerSeconds > 0 ? s.accentColor : .white)
+                        .padding(.horizontal, timerSeconds > 0 ? 10 : 0)
+                        .frame(minWidth: 40, minHeight: 40)
+                        .background(Color.black.opacity(0.45), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+
+                    // Grille règle des tiers
                     Button {
                         showGrid.toggle()
                     } label: {
@@ -117,6 +193,28 @@ struct CameraView: View {
                 .padding(.top, 14)
 
                 Spacer()
+
+                // Boutons Zoom 1× / 2× / 3×
+                if !model.isFront && model.authorized {
+                    HStack(spacing: 8) {
+                        ForEach([1.0, 2.0, 3.0], id: \.self) { z in
+                            let selected = abs(zoomFactor - CGFloat(z)) < 0.25
+                            Button {
+                                zoomFactor = CGFloat(z)
+                                baseZoomFactor = CGFloat(z)
+                                model.setZoom(CGFloat(z))
+                            } label: {
+                                Text("\(Int(z))×")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(selected ? .black : .white)
+                                    .frame(width: 34, height: 34)
+                                    .background(selected ? Color.yellow : Color.black.opacity(0.45), in: Circle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.bottom, 12)
+                }
 
                 // Sélecteur de filtres
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -173,14 +271,20 @@ struct CameraView: View {
                     Spacer()
 
                     Button {
-                        capture()
+                        if countdown > 0 {
+                            cancelTimer()
+                        } else if timerSeconds > 0 {
+                            startCountdown(timerSeconds)
+                        } else {
+                            capture()
+                        }
                     } label: {
                         ZStack {
                             Circle()
-                                .stroke(Color.white, lineWidth: 4)
+                                .stroke(countdown > 0 ? s.accentColor : Color.white, lineWidth: 4)
                                 .frame(width: 74, height: 74)
                             Circle()
-                                .fill(Color.white)
+                                .fill(countdown > 0 ? s.accentColor : Color.white)
                                 .frame(width: 60, height: 60)
                         }
                     }
@@ -189,6 +293,8 @@ struct CameraView: View {
                     Spacer()
 
                     Button {
+                        zoomFactor = 1.0
+                        baseZoomFactor = 1.0
                         model.flipCamera()
                     } label: {
                         Image(systemName: "arrow.triangle.2.circlepath.camera.fill")
@@ -207,8 +313,36 @@ struct CameraView: View {
             model.checkPermissionAndStart()
         }
         .onDisappear {
+            cancelTimer()
             model.stop()
         }
+    }
+
+    private func startCountdown(_ seconds: Int) {
+        countdown = seconds
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        tickCountdown()
+    }
+
+    private func tickCountdown() {
+        let work = DispatchWorkItem {
+            guard countdown > 0 else { return }
+            countdown -= 1
+            if countdown > 0 {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                tickCountdown()
+            } else {
+                capture()
+            }
+        }
+        timerWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: work)
+    }
+
+    private func cancelTimer() {
+        timerWork?.cancel()
+        timerWork = nil
+        countdown = 0
     }
 
     private func capture() {
@@ -217,14 +351,14 @@ struct CameraView: View {
             withAnimation(.easeIn(duration: 0.16)) { shutterFlash = false }
         }
 
-        model.capturePhoto(flash: flashOn) { img in
+        model.capturePhoto(flashMode: flashMode.avMode) { img in
             guard let img else { return }
             let filtered = applyFilter(selectedFilter, to: img)
             DispatchQueue.main.async {
                 s.saveCapturedPhoto(
                     filtered,
                     front: model.isFront,
-                    flash: flashOn,
+                    flash: flashMode != .off,
                     filter: selectedFilter.rawValue
                 )
             }
@@ -241,6 +375,12 @@ struct CameraView: View {
         switch filter {
         case .normal:
             return image
+        case .vivid:
+            let f = CIFilter.colorControls()
+            f.inputImage = ciInput
+            f.saturation = 1.35
+            f.contrast = 1.12
+            output = f.outputImage ?? ciInput
         case .mono:
             let f = CIFilter.photoEffectMono()
             f.inputImage = ciInput
@@ -417,11 +557,27 @@ final class XOSCameraModel: NSObject, ObservableObject, AVCapturePhotoCaptureDel
         }
     }
 
+    func setZoom(_ factor: CGFloat) {
+        queue.async { [weak self] in
+            guard let self,
+                  let input = self.session.inputs.first as? AVCaptureDeviceInput else { return }
+            let device = input.device
+            let clamped = max(1.0, min(factor, device.activeFormat.videoMaxZoomFactor))
+            do {
+                try device.lockForConfiguration()
+                device.videoZoomFactor = clamped
+                device.unlockForConfiguration()
+            } catch {
+                // ignore zoom lock error safely
+            }
+        }
+    }
+
     private func cameraDevice(front: Bool) -> AVCaptureDevice? {
         AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: front ? .front : .back)
     }
 
-    func capturePhoto(flash: Bool, completion: @escaping (UIImage?) -> Void) {
+    func capturePhoto(flashMode: AVCaptureDevice.FlashMode, completion: @escaping (UIImage?) -> Void) {
         queue.async { [weak self] in
             guard let self,
                   self.configured,
@@ -434,9 +590,8 @@ final class XOSCameraModel: NSObject, ObservableObject, AVCapturePhotoCaptureDel
             }
 
             let settings = AVCapturePhotoSettings()
-            let desired: AVCaptureDevice.FlashMode = flash ? .on : .off
-            if self.output.supportedFlashModes.contains(desired) {
-                settings.flashMode = desired
+            if self.output.supportedFlashModes.contains(flashMode) {
+                settings.flashMode = flashMode
             } else if self.output.supportedFlashModes.contains(.off) {
                 settings.flashMode = .off
             }

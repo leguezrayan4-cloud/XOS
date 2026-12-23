@@ -2,15 +2,17 @@ import SwiftUI
 
 /// Nouveau sélecteur de pages XOS — Concept B ultra-fluide (Style 1 : verre fumé asymétrique)
 /// - Carrousel horizontal snapé façon iOS (60/120 fps, DragGesture + inertie)
-/// - Vrai aperçu pixel par pixel (capture exacte de l'endroit où tu étais dans l'app)
-/// - Taille moyenne : ~60% de la largeur × ~55% de la hauteur (cartes voisines visibles)
-/// - Rien au-dessus de la carte : petit badge discret en haut à gauche À L'INTÉRIEUR
+/// - Cartes agrandies (~72% de largeur × ~62% de hauteur)
+/// - Nom et icône affichés au-dessus de chaque carte
+/// - Glisser vers le haut sur n'importe quelle carte pour la fermer
+/// - Conserve l'état du mode édition de l'Accueil
 struct PanoramaView: View {
     @EnvironmentObject var s: XOSState
 
     @State private var activeIndex: Int = 0
     @State private var horizontalDrag: CGFloat = 0
     @State private var verticalDrag: CGFloat = 0
+    @State private var verticalDragIndex: Int? = nil
     @State private var closingID: String? = nil
 
     private var switcherApps: [XOSAppItem] {
@@ -20,8 +22,8 @@ struct PanoramaView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let cardW = geo.size.width * 0.60
-            let cardH = geo.size.height * 0.55
+            let cardW = geo.size.width * 0.72
+            let cardH = geo.size.height * 0.62
             let spacing: CGFloat = 20
             let step = cardW + spacing
             let apps = switcherApps
@@ -58,10 +60,10 @@ struct PanoramaView: View {
                             let rel = CGFloat(idx - activeIndex) + (horizontalDrag / max(1, step))
                             let absRel = abs(rel)
                             let isClosing = closingID == app.id
-                            let scale = max(0.86, 1.0 - absRel * 0.08)
+                            let scale = max(0.84, 1.0 - absRel * 0.09)
                             let alpha = max(0.45, 1.0 - Double(absRel) * 0.25)
                             let isCentered = idx == activeIndex
-                            let dy = isCentered ? min(0, verticalDrag) : 0
+                            let dy = verticalDragIndex == idx ? min(0, verticalDrag) : 0
 
                             SwitcherSnapshotCard(
                                 app: app,
@@ -88,45 +90,59 @@ struct PanoramaView: View {
                                     }
                                 }
                             }
+                            .simultaneousGesture(
+                                DragGesture(minimumDistance: 8)
+                                    .onChanged { v in
+                                        if abs(v.translation.height) > abs(v.translation.width) * 1.15 && v.translation.height < 0 {
+                                            verticalDragIndex = idx
+                                            verticalDrag = v.translation.height
+                                            horizontalDrag = 0
+                                        }
+                                    }
+                                    .onEnded { v in
+                                        guard verticalDragIndex == idx else { return }
+                                        if verticalDrag < -95 || (verticalDrag < -40 && v.predictedEndTranslation.height < -220) {
+                                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                                            withAnimation(.interactiveSpring(response: 0.28, dampingFraction: 0.85)) {
+                                                closingID = app.id
+                                            }
+                                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                                                closingID = nil
+                                                verticalDrag = 0
+                                                verticalDragIndex = nil
+                                                s.closeAppCard(app.id)
+                                                if activeIndex >= max(0, s.recentApps.count) {
+                                                    activeIndex = max(0, s.recentApps.count - 1)
+                                                }
+                                            }
+                                        } else {
+                                            withAnimation(.interactiveSpring(response: 0.3, dampingFraction: 0.86)) {
+                                                verticalDrag = 0
+                                                verticalDragIndex = nil
+                                            }
+                                        }
+                                    }
+                            )
                         }
                     }
                     .frame(width: geo.size.width, height: geo.size.height)
                     .contentShape(Rectangle())
                     .gesture(
-                        DragGesture(minimumDistance: 6)
+                        DragGesture(minimumDistance: 8)
                             .onChanged { v in
-                                if abs(v.translation.height) > abs(v.translation.width) * 1.15 && v.translation.height < 0 {
-                                    verticalDrag = v.translation.height
-                                    horizontalDrag = 0
-                                } else {
+                                guard verticalDragIndex == nil else { return }
+                                if abs(v.translation.width) >= abs(v.translation.height) {
                                     horizontalDrag = v.translation.width
-                                    verticalDrag = 0
                                 }
                             }
                             .onEnded { v in
+                                guard verticalDragIndex == nil else { return }
                                 let maxIdx = max(0, apps.count - 1)
-                                if verticalDrag < -105 || (verticalDrag < -40 && v.predictedEndTranslation.height < -240) {
-                                    let targetApp = apps[min(activeIndex, maxIdx)]
-                                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                                    withAnimation(.interactiveSpring(response: 0.28, dampingFraction: 0.85)) {
-                                        closingID = targetApp.id
-                                    }
-                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                                        closingID = nil
-                                        verticalDrag = 0
-                                        s.closeAppCard(targetApp.id)
-                                        if activeIndex >= max(0, s.recentApps.count) {
-                                            activeIndex = max(0, s.recentApps.count - 1)
-                                        }
-                                    }
-                                } else {
-                                    let projected = CGFloat(activeIndex) - (v.predictedEndTranslation.width / max(1, step))
-                                    let target = max(0, min(maxIdx, Int(projected.rounded())))
-                                    withAnimation(.interactiveSpring(response: 0.32, dampingFraction: 0.86)) {
-                                        activeIndex = target
-                                        horizontalDrag = 0
-                                        verticalDrag = 0
-                                    }
+                                let projected = CGFloat(activeIndex) - (v.predictedEndTranslation.width / max(1, step))
+                                let target = max(0, min(maxIdx, Int(projected.rounded())))
+                                withAnimation(.interactiveSpring(response: 0.32, dampingFraction: 0.86)) {
+                                    activeIndex = target
+                                    horizontalDrag = 0
                                 }
                             }
                     )
@@ -137,6 +153,7 @@ struct PanoramaView: View {
             activeIndex = 0
             horizontalDrag = 0
             verticalDrag = 0
+            verticalDragIndex = nil
         }
     }
 }
@@ -153,86 +170,88 @@ private struct SwitcherSnapshotCard: View {
     var body: some View {
         let shape = XOSAsymmetricShape(corner: 30, sharp: 6)
 
-        ZStack(alignment: .topLeading) {
-            shape.fill(isDark ? Color(hex: "0b0d12") : Color(hex: "f4f5f8"))
-
-            if let snapshot {
-                Image(uiImage: snapshot)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: width, height: height)
-                    .clipped()
-                    .clipShape(shape)
-            } else {
+        VStack(alignment: .leading, spacing: 10) {
+            // Icône + nom AU-DESSUS de la carte
+            HStack(spacing: 8) {
                 ZStack {
-                    LinearGradient(
-                        colors: isDark
-                            ? [Color(hex: "1b1e26"), Color(hex: "0d0f14")]
-                            : [Color.white, Color(hex: "edf1f6")],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                    VStack(spacing: 12) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .fill(LinearGradient(colors: [Color(hex: app.c1), Color(hex: app.c2)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                                .frame(width: 58, height: 58)
-                            Image(systemName: app.symbol)
-                                .font(.system(size: 26, weight: .semibold))
-                                .foregroundStyle(.white)
-                        }
-                        Text(label)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(isDark ? .white : .black)
-                    }
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(LinearGradient(colors: [Color(hex: app.c1), Color(hex: app.c2)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .frame(width: 24, height: 24)
+                    Image(systemName: app.symbol)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white)
                 }
-                .frame(width: width, height: height)
-                .clipShape(shape)
-            }
-
-            // Petit badge discret À L'INTÉRIEUR en haut à gauche (Concept B)
-            HStack(spacing: 6) {
-                Image(systemName: app.symbol)
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(accent)
                 Text(label)
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
                     .lineLimit(1)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(Color.black.opacity(0.62), in: Capsule())
-            .overlay(Capsule().stroke(Color.white.opacity(0.22), lineWidth: 0.8))
-            .padding(.leading, 12)
-            .padding(.top, 12)
-        }
-        .frame(width: width, height: height)
-        .overlay(
-            shape.stroke(
-                LinearGradient(
-                    colors: [
-                        isDark ? Color.white.opacity(0.32) : Color.black.opacity(0.18),
-                        Color.white.opacity(0.08),
-                        accent.opacity(0.85)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ),
-                lineWidth: 1.4
+            .padding(.leading, 4)
+
+            ZStack {
+                shape.fill(isDark ? Color(hex: "0b0d12") : Color(hex: "f4f5f8"))
+
+                if let snapshot {
+                    Image(uiImage: snapshot)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: width, height: height)
+                        .clipped()
+                        .clipShape(shape)
+                } else {
+                    ZStack {
+                        LinearGradient(
+                            colors: isDark
+                                ? [Color(hex: "1b1e26"), Color(hex: "0d0f14")]
+                                : [Color.white, Color(hex: "edf1f6")],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                        VStack(spacing: 12) {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                    .fill(LinearGradient(colors: [Color(hex: app.c1), Color(hex: app.c2)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                    .frame(width: 62, height: 62)
+                                Image(systemName: app.symbol)
+                                    .font(.system(size: 28, weight: .semibold))
+                                    .foregroundStyle(.white)
+                            }
+                            Text(label)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(isDark ? .white : .black)
+                        }
+                    }
+                    .frame(width: width, height: height)
+                    .clipShape(shape)
+                }
+            }
+            .frame(width: width, height: height)
+            .overlay(
+                shape.stroke(
+                    LinearGradient(
+                        colors: [
+                            isDark ? Color.white.opacity(0.32) : Color.black.opacity(0.18),
+                            Color.white.opacity(0.08),
+                            accent.opacity(0.85)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1.4
+                )
             )
-        )
-        .shadow(color: accent.opacity(0.22), radius: 16, x: 2, y: 8)
-        .shadow(color: Color.black.opacity(0.45), radius: 14, y: 6)
+            .shadow(color: accent.opacity(0.22), radius: 16, x: 2, y: 8)
+            .shadow(color: Color.black.opacity(0.45), radius: 14, y: 6)
+        }
     }
 }
 
 /// Coin X (_|) en traits purs tout en bas à droite — Gestes façon iOS :
 /// - Sur l'écran verrouillé : glisser vers le haut déverrouille
 /// - Glisser vers le haut rapidement : Accueil
-/// - Glisser vers le haut + petite pause (~0.28 s) : ouvre le sélecteur de pages
+/// - Glisser vers le haut + petite pause (~0.28 s) : ouvre le sélecteur de pages (conserve le mode édition)
 /// - Glisser gauche / droite : bascule entre les apps récentes
-/// - Appui long (sans glisser) : verrouille l'écran
+/// - Appui long (2,0 s sans bouger) : verrouille AUTOMATIQUEMENT pendant que le doigt est encore appuyé
 struct XCornerTrigger: View {
     @EnvironmentObject var s: XOSState
     var isInteractive: Bool = true
@@ -240,7 +259,9 @@ struct XCornerTrigger: View {
     @State private var pressed = false
     @State private var dragOffset: CGSize = .zero
     @State private var pauseTriggered = false
+    @State private var lockTriggered = false
     @State private var pauseWork: DispatchWorkItem?
+    @State private var lockWork: DispatchWorkItem?
 
     var body: some View {
         XCornerShape()
@@ -254,27 +275,28 @@ struct XCornerTrigger: View {
             .scaleEffect(pressed ? 0.92 : 1.0)
             .frame(width: 48, height: 48, alignment: .bottomTrailing)
             .contentShape(Rectangle())
-            .onLongPressGesture(minimumDuration: 0.55, maximumDistance: 10, pressing: { isPressing in
-                guard isInteractive, s.isUnlocked else { return }
-                pressed = isPressing
-            }, perform: {
-                guard isInteractive, s.isUnlocked, !pauseTriggered else { return }
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                withAnimation(.interactiveSpring(response: 0.34, dampingFraction: 0.86)) {
-                    s.lock()
-                }
-            })
             .gesture(
-                DragGesture(minimumDistance: 10)
+                DragGesture(minimumDistance: 0)
                     .onChanged { value in
                         guard isInteractive else { return }
-                        pressed = true
+                        if !pressed {
+                            pressed = true
+                            lockTriggered = false
+                            scheduleAutoLock()
+                        }
                         dragOffset = value.translation
 
-                        let dy = value.translation.height
                         let dx = value.translation.width
+                        let dy = value.translation.height
+                        let dist = hypot(dx, dy)
+
+                        // Si le doigt glisse, annuler le verrouillage automatique
+                        if dist > 10 {
+                            cancelLock()
+                        }
+
                         if s.isUnlocked && dy < -38 && abs(dy) > abs(dx) * 1.1 {
-                            if pauseWork == nil && !pauseTriggered {
+                            if pauseWork == nil && !pauseTriggered && !lockTriggered {
                                 let work = DispatchWorkItem {
                                     pauseTriggered = true
                                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
@@ -294,18 +316,39 @@ struct XCornerTrigger: View {
                         let dx = value.translation.width
                         let dy = value.translation.height
                         let alreadyOpenedSwitcher = pauseTriggered
+                        let alreadyLocked = lockTriggered
                         cancelPause()
+                        cancelLock()
                         pauseTriggered = false
+                        lockTriggered = false
                         pressed = false
                         dragOffset = .zero
 
-                        if alreadyOpenedSwitcher { return }
+                        if alreadyOpenedSwitcher || alreadyLocked { return }
                         handleRelease(dx: dx, dy: dy)
                     }
             )
-            .onDisappear(perform: cancelPause)
+            .onDisappear {
+                cancelPause()
+                cancelLock()
+            }
             .animation(.interactiveSpring(response: 0.24, dampingFraction: 0.78), value: pressed)
             .animation(.interactiveSpring(response: 0.24, dampingFraction: 0.82), value: dragOffset)
+    }
+
+    private func scheduleAutoLock() {
+        cancelLock()
+        guard s.isUnlocked else { return }
+        let work = DispatchWorkItem {
+            guard pressed, s.isUnlocked, !pauseTriggered else { return }
+            lockTriggered = true
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            withAnimation(.interactiveSpring(response: 0.34, dampingFraction: 0.86)) {
+                s.lock()
+            }
+        }
+        lockWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0, execute: work)
     }
 
     private func handleRelease(dx: CGFloat, dy: CGFloat) {
@@ -345,6 +388,11 @@ struct XCornerTrigger: View {
     private func cancelPause() {
         pauseWork?.cancel()
         pauseWork = nil
+    }
+
+    private func cancelLock() {
+        lockWork?.cancel()
+        lockWork = nil
     }
 }
 
