@@ -54,6 +54,21 @@ enum XOSIconStyle: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+enum XOSPanoramaOrientation: String, CaseIterable, Identifiable {
+    case vertical, horizontal
+    var id: String { rawValue }
+}
+
+enum XOSPanoramaReleaseMode: String, CaseIterable, Identifiable {
+    case immediate, inertia
+    var id: String { rawValue }
+}
+
+enum XOSPanoramaRevealOrder: String, CaseIterable, Identifiable {
+    case random, top, bottom
+    var id: String { rawValue }
+}
+
 struct XOSAppItem: Identifiable, Hashable {
     let id: String
     let nameFr: String
@@ -156,6 +171,12 @@ final class XOSState: ObservableObject {
     @Published var openAppID: String? = nil
     @Published var recentApps: [String] = []
     @Published var showPano: Bool = false
+    @Published var panoramaOrientation: XOSPanoramaOrientation = .vertical
+    @Published var panoramaReleaseMode: XOSPanoramaReleaseMode = .immediate
+    @Published var panoramaRevealEnabled: Bool = true
+    @Published var panoramaFadeDuration: Double = 0.28
+    @Published var panoramaRevealInterval: Double = 0.48
+    @Published var panoramaRevealOrder: XOSPanoramaRevealOrder = .random
 
     @Published var language: XOSLanguage
     @Published var isDark: Bool
@@ -239,6 +260,14 @@ final class XOSState: ObservableObject {
         gridColumns = savedCols > 0 ? savedCols : 4
         gridRows = savedRows > 0 ? savedRows : 4
         showAppLabels = d.object(forKey: "xos_show_labels") as? Bool ?? true
+        panoramaOrientation = XOSPanoramaOrientation(rawValue: d.string(forKey: "xos_pano_orientation") ?? "vertical") ?? .vertical
+        panoramaReleaseMode = XOSPanoramaReleaseMode(rawValue: d.string(forKey: "xos_pano_release") ?? "immediate") ?? .immediate
+        panoramaRevealEnabled = d.object(forKey: "xos_pano_reveal_enabled") as? Bool ?? true
+        let savedFade = d.object(forKey: "xos_pano_fade") as? Double
+        panoramaFadeDuration = min(1.0, max(0.08, savedFade ?? 0.28))
+        let savedInterval = d.object(forKey: "xos_pano_interval") as? Double
+        panoramaRevealInterval = min(1.5, max(0.1, savedInterval ?? 0.48))
+        panoramaRevealOrder = XOSPanoramaRevealOrder(rawValue: d.string(forKey: "xos_pano_order") ?? "random") ?? .random
 
         if let data = d.data(forKey: "xos_photos"),
            let decoded = try? JSONDecoder().decode([XOSPhotoItem].self, from: data) {
@@ -369,6 +398,36 @@ final class XOSState: ObservableObject {
         recentApps.removeAll()
         openAppID = nil
         showPano = false
+    }
+
+    func setPanoramaOrientation(_ value: XOSPanoramaOrientation) {
+        panoramaOrientation = value
+        UserDefaults.standard.set(value.rawValue, forKey: "xos_pano_orientation")
+    }
+
+    func setPanoramaReleaseMode(_ value: XOSPanoramaReleaseMode) {
+        panoramaReleaseMode = value
+        UserDefaults.standard.set(value.rawValue, forKey: "xos_pano_release")
+    }
+
+    func setPanoramaRevealEnabled(_ value: Bool) {
+        panoramaRevealEnabled = value
+        UserDefaults.standard.set(value, forKey: "xos_pano_reveal_enabled")
+    }
+
+    func setPanoramaFadeDuration(_ value: Double) {
+        panoramaFadeDuration = min(1.0, max(0.08, value))
+        UserDefaults.standard.set(panoramaFadeDuration, forKey: "xos_pano_fade")
+    }
+
+    func setPanoramaRevealInterval(_ value: Double) {
+        panoramaRevealInterval = min(1.5, max(0.1, value))
+        UserDefaults.standard.set(panoramaRevealInterval, forKey: "xos_pano_interval")
+    }
+
+    func setPanoramaRevealOrder(_ value: XOSPanoramaRevealOrder) {
+        panoramaRevealOrder = value
+        UserDefaults.standard.set(value.rawValue, forKey: "xos_pano_order")
     }
 
     func setLanguage(_ lang: XOSLanguage) {
