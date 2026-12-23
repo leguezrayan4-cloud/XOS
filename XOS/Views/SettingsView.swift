@@ -433,6 +433,12 @@ struct SettingsView: View {
                 ))
                 .tint(s.accentColor)
 
+                Toggle(s.t("Masquer le contenu verrouillé", "Hide content when locked"), isOn: Binding(
+                    get: { s.notifHideContentLocked },
+                    set: { s.setNotifHideContentLocked($0) }
+                ))
+                .tint(s.accentColor)
+
                 Divider().opacity(0.2)
 
                 HStack(spacing: 10) {

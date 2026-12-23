@@ -162,11 +162,11 @@ struct XOSNotificationStackList: View {
     }
 
     private func backLayer(height: CGFloat, inset: CGFloat, offsetY: CGFloat, opacity: Double) -> some View {
-        RoundedRectangle(cornerRadius: 22, style: .continuous)
-            .fill(.ultraThinMaterial)
+        XOSAsymmetricShape(corner: 22, sharp: 5)
+            .fill(s.isDark ? Color(hex: "14171f") : Color.white.opacity(0.92))
             .overlay(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(cardStroke, lineWidth: 1)
+                XOSAsymmetricShape(corner: 22, sharp: 5)
+                    .stroke(s.accentColor.opacity(0.28), lineWidth: 1)
             )
             .frame(height: height)
             .padding(.horizontal, inset)
@@ -189,7 +189,9 @@ struct XOSNotificationStackList: View {
                     appLabel: appLabel,
                     stackCount: items.count > 1 ? items.count : nil,
                     onTap: {
-                        if items.count > 1 {
+                        if isLockScreen && s.notifHideContentLocked {
+                            s.requestUnlock()
+                        } else if items.count > 1 {
                             withAnimation(.spring(response: 0.36, dampingFraction: 0.84)) {
                                 _ = expandedApps.insert(appID)
                             }
@@ -304,31 +306,39 @@ struct XOSNotificationStackList: View {
                             .background(s.accentColor, in: Capsule())
                     }
                 }
-                Text(item.title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                Text(item.message)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
+                if isLockScreen && s.notifHideContentLocked {
+                    Text(item.title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    HStack(spacing: 4) {
+                        Image(systemName: "lock.fill")
+                            .font(.system(size: 10))
+                            .foregroundStyle(s.accentColor)
+                        Text(s.t("Message masqué — Déverrouille pour lire", "Message hidden — Unlock to read"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                } else {
+                    Text(item.title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(item.message)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
             }
 
-            Spacer(minLength: 4)
-
-            Button(action: onClear) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 24, height: 24)
-                    .background(Color.primary.opacity(0.08), in: Circle())
-            }
-            .buttonStyle(.plain)
+            Spacer(minLength: 0)
         }
         .padding(14)
         .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 22, sharp: 5, glowIntensity: 0.7)
-        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .contentShape(XOSAsymmetricShape(corner: 22, sharp: 5))
         .onTapGesture(perform: onTap)
+        .modifier(XOSSwipeLeftToClearModifier(accent: .red, onClear: onClear))
     }
 
     private func handleOpen(_ item: XOSNotification) {
@@ -352,6 +362,60 @@ struct XOSNotificationStackList: View {
 
     private var cardStroke: Color {
         s.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.08)
+    }
+}
+
+// MARK: - Glisser vers la gauche pour effacer (remplace le bouton ×)
+private struct XOSSwipeLeftToClearModifier: ViewModifier {
+    let accent: Color
+    let onClear: () -> Void
+
+    @State private var offsetX: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        ZStack(alignment: .trailing) {
+            if offsetX < -8 {
+                HStack {
+                    Spacer()
+                    Image(systemName: "trash.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(.trailing, 20)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(accent.opacity(min(0.9, Double(-offsetX / 110.0))), in: XOSAsymmetricShape(corner: 22, sharp: 5))
+            }
+
+            content
+                .offset(x: offsetX)
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 14)
+                        .onChanged { v in
+                            let dx = v.translation.width
+                            let dy = v.translation.height
+                            guard dx < 0 && abs(dx) > abs(dy) * 1.25 else { return }
+                            offsetX = dx
+                        }
+                        .onEnded { v in
+                            let dx = v.translation.width
+                            let pred = v.predictedEndTranslation.width
+                            if dx < -95 || (dx < -40 && pred < -180) {
+                                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                                withAnimation(.spring(response: 0.26, dampingFraction: 0.86)) {
+                                    offsetX = -420
+                                }
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+                                    offsetX = 0
+                                    onClear()
+                                }
+                            } else {
+                                withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
+                                    offsetX = 0
+                                }
+                            }
+                        }
+                )
+        }
     }
 }
 

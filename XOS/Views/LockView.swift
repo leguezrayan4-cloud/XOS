@@ -106,19 +106,19 @@ struct LockView: View {
             .scaleEffect(1.0 - p * 0.08)
             .opacity(1.0 - Double(p) * 0.62)
 
+            Spacer()
+
             if !s.notifications.isEmpty {
                 ScrollView(showsIndicators: false) {
                     XOSNotificationStackList(isLockScreen: true)
                         .padding(.horizontal, 18)
-                        .padding(.top, 18)
+                        .padding(.top, 6)
                         .padding(.bottom, 12)
                 }
-                .frame(maxHeight: 310)
-                .offset(y: unlockDragY * 0.30)
+                .frame(maxHeight: 280)
+                .offset(y: unlockDragY * 0.24)
                 .opacity(1.0 - Double(p) * 0.72)
             }
-
-            Spacer()
 
             // Indicateur lumineux discret de progression XOS (visible uniquement pendant le glissement)
             if p > 0.03 {
