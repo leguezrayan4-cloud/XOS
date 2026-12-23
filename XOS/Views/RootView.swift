@@ -14,6 +14,7 @@ struct RootView: View {
                     case .lock: LockView()
                     case .home: HomeView()
                     case .pano: CarouselView()
+                    case .browser: AppBrowserView()
                     case .app: AppContainerView()
                     }
                 }
@@ -72,6 +73,8 @@ struct RootView: View {
                     if startY > height - 90 && dy < -70 { s.openPano() }
                 case .pano:
                     if dy > 100 { s.goHome() }
+                case .browser:
+                    if dy > 100 { s.closeBrowser() }
                 default:
                     break
                 }

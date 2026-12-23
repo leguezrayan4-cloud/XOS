@@ -47,16 +47,29 @@ struct CarouselView: View {
             .simultaneousGesture(adaptiveRingDrag(width: geo.size.width, total: n))
         }
         .overlay(alignment: .bottom) {
-            Button {
-                s.goHome()
-            } label: {
-                Image(systemName: "house.fill")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(s.accentOnColor)
-                    .frame(width: 52, height: 38)
-                    .background(s.accentColor, in: Capsule())
+            HStack(spacing: 12) {
+                Button {
+                    s.openBrowser()
+                } label: {
+                    Image(systemName: "square.grid.2x2")
+                        .font(.system(size: 15, weight: .semibold))
+                        .frame(width: 46, height: 38)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .overlay(Capsule().stroke(Color.white.opacity(0.2)))
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    s.goHome()
+                } label: {
+                    Image(systemName: "house.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(s.accentOnColor)
+                        .frame(width: 52, height: 38)
+                        .background(s.accentColor, in: Capsule())
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
             .padding(.bottom, 56)
         }
     }

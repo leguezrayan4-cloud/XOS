@@ -265,8 +265,7 @@ struct ControlCenterView: View {
             // Barre inférieure style Android Quick Settings (apps actives + réglages + verrouiller)
             HStack(spacing: 12) {
                 Button {
-                    s.showCC = false
-                    s.openPano()
+                    s.openBrowser()
                 } label: {
                     HStack(spacing: 6) {
                         Circle().fill(s.accentColor).frame(width: 8, height: 8)
