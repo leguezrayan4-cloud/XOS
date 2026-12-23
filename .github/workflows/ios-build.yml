@@ -1,3 +1,4 @@
+
 name: Build IPA non signé
 
 on:
@@ -43,6 +44,18 @@ jobs:
         run: |
           set -eo pipefail
           APP_PATH=$(find "$GITHUB_WORKSPACE/derived/Build/Products" -maxdepth 2 -name "*.app" -type d | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            echo "Erreur : application XOS.app introuvable après compilation."
+            exit 1
+          fi
+          CAMERA_DESCRIPTION=$(/usr/libexec/PlistBuddy -c "Print :NSCameraUsageDescription" "$APP_PATH/Info.plist" 2>/dev/null || true)
+          EXPECTED_CAMERA_DESCRIPTION="XOS utilise la caméra pour prendre des photos dans Photos de XOS."
+          if [ "$CAMERA_DESCRIPTION" != "$EXPECTED_CAMERA_DESCRIPTION" ]; then
+            echo "Erreur : NSCameraUsageDescription absente ou différente dans l'Info.plist compilé."
+            echo "Valeur obtenue : $CAMERA_DESCRIPTION"
+            exit 1
+          fi
+          echo "NSCameraUsageDescription présente avec le texte attendu dans l'application compilée."
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
           zip -qr XOS.ipa Payload
