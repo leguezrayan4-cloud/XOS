@@ -118,8 +118,7 @@ struct XAIView: View {
                     .disabled(prompt.trimmingCharacters(in: .whitespaces).isEmpty)
                     .padding(.trailing, 6)
                 }
-                .background(.ultraThinMaterial, in: Capsule())
-                .overlay(Capsule().stroke(glassStroke, lineWidth: 1))
+                .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 24, sharp: 6, glowIntensity: 0.9)
                 .padding(.horizontal, 18)
                 .padding(.bottom, 18)
             }
@@ -212,15 +211,26 @@ struct XAIView: View {
                     .background(
                         Group {
                             if msg.isUser {
-                                RoundedRectangle(cornerRadius: 20, style: .continuous).fill(s.accentColor)
+                                XOSAsymmetricShape(corner: 20, sharp: 5).fill(s.accentColor)
                             } else {
-                                RoundedRectangle(cornerRadius: 20, style: .continuous).fill(.ultraThinMaterial)
+                                XOSAsymmetricShape(corner: 20, sharp: 5).fill(
+                                    LinearGradient(
+                                        colors: s.isDark
+                                            ? [Color(hex: "1b1e26"), Color(hex: "0d0f14")]
+                                            : [Color.white, Color(hex: "edf1f6")],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
                             }
                         }
                     )
                     .overlay(
-                        RoundedRectangle(cornerRadius: 20, style: .continuous)
-                            .stroke(msg.isUser ? Color.clear : glassStroke, lineWidth: 1)
+                        XOSAsymmetricShape(corner: 20, sharp: 5)
+                            .stroke(
+                                msg.isUser ? Color.white.opacity(0.32) : s.accentColor.opacity(0.55),
+                                lineWidth: 1
+                            )
                     )
 
                 if let actionLabel = msg.actionLabel, let appID = msg.actionAppID {

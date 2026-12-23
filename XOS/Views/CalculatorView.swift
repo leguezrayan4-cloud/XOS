@@ -57,11 +57,7 @@ struct CalculatorView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.vertical, 22)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 28, style: .continuous)
-                        .stroke(glassStroke, lineWidth: 1)
-                )
+                .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 30, sharp: 6, glowIntensity: 0.95)
                 .padding(.horizontal, 18)
 
                 // Clavier scientifique (dépliable)
@@ -182,17 +178,28 @@ struct CalculatorView: View {
                 .background(
                     Group {
                         if key == "=" {
-                            RoundedRectangle(cornerRadius: 20, style: .continuous).fill(s.accentColor)
+                            XOSAsymmetricShape(corner: 20, sharp: 5).fill(s.accentColor)
                         } else if isOp {
-                            RoundedRectangle(cornerRadius: 20, style: .continuous).fill(s.accentColor.opacity(0.82))
+                            XOSAsymmetricShape(corner: 20, sharp: 5).fill(s.accentColor.opacity(0.86))
                         } else {
-                            RoundedRectangle(cornerRadius: 20, style: .continuous).fill(.ultraThinMaterial)
+                            XOSAsymmetricShape(corner: 20, sharp: 5).fill(
+                                LinearGradient(
+                                    colors: s.isDark
+                                        ? [Color(hex: "1d212b"), Color(hex: "101218")]
+                                        : [Color.white, Color(hex: "e9eef5")],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
                         }
                     }
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .stroke(isOp ? Color.clear : glassStroke, lineWidth: 1)
+                    XOSAsymmetricShape(corner: 20, sharp: 5)
+                        .stroke(
+                            isOp ? Color.white.opacity(0.28) : (s.isDark ? Color.white.opacity(0.16) : Color.black.opacity(0.08)),
+                            lineWidth: 1
+                        )
                 )
         }
         .buttonStyle(.plain)

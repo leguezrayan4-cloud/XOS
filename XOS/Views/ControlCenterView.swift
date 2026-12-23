@@ -173,14 +173,7 @@ struct ControlCenterView: View {
             .padding(.horizontal, 18)
             .padding(.bottom, 16)
             .frame(maxWidth: .infinity)
-            .background(
-                .ultraThinMaterial,
-                in: UnevenRoundedRectangle(bottomLeadingRadius: 34, bottomTrailingRadius: 34)
-            )
-            .overlay(
-                UnevenRoundedRectangle(bottomLeadingRadius: 34, bottomTrailingRadius: 34)
-                    .stroke(Color.primary.opacity(0.14), lineWidth: 1)
-            )
+            .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 36, sharp: 6, glowIntensity: 0.9)
             .offset(y: min(0, closeDragY))
             .scaleEffect(1.0 - min(0.06, max(0, -closeDragY) / 1600), anchor: .top)
             .opacity(max(0.3, 1.0 - max(0, -closeDragY) / 360))

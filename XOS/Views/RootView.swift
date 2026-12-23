@@ -19,6 +19,7 @@ struct RootView: View {
                     .transition(.opacity)
             } else {
                 ZStack {
+                    Group {
                     if s.openAppID == "settings" {
                         SettingsView()
                             .transition(.move(edge: .trailing).combined(with: .opacity))
@@ -77,27 +78,15 @@ struct RootView: View {
                         HomeView()
                             .transition(.opacity)
                     }
+                    }
+                    .scaleEffect(s.showPano && s.openAppID != nil ? 0.94 : 1)
+                    .blur(radius: s.showPano && s.openAppID != nil ? 1.2 : 0)
 
                     // Overlay X-Panorama 3D
                     if s.showPano {
                         PanoramaView()
                             .transition(.opacity.combined(with: .scale(scale: 0.96)))
                             .zIndex(20)
-                    }
-
-                    // Déclencheur signature "Coin X" en bas à droite
-                    if !s.showCC && !s.showNC {
-                        VStack {
-                            Spacer()
-                            HStack {
-                                Spacer()
-                                XCornerTrigger()
-                                    .padding(.trailing, 14)
-                                    .padding(.bottom, 14)
-                            }
-                        }
-                        .zIndex(30)
-                        .transition(.scale(scale: 0.7).combined(with: .opacity))
                     }
 
                     // Centre de notifications (suivi continu du doigt + validation au relâchement)
@@ -156,6 +145,21 @@ struct RootView: View {
                             }
                         }
                 )
+            }
+
+            // Coin X persistant : reste présent sur le verrouillage, les apps,
+            // X-Panorama et les panneaux système.
+            if s.setupDone {
+                VStack {
+                    Spacer()
+                    HStack {
+                        Spacer()
+                        XCornerTrigger(isInteractive: s.isUnlocked)
+                            .padding(.trailing, 14)
+                            .padding(.bottom, 14)
+                    }
+                }
+                .zIndex(55)
             }
 
             // Lampe torche simulée (bord lumineux)

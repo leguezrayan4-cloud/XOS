@@ -63,12 +63,27 @@ struct XOSDynamicBannerView: View {
             .padding(.vertical, expanded ? 12 : 7)
             .frame(maxWidth: expanded ? 390 : 210)
             .background(
-                .ultraThinMaterial,
-                in: RoundedRectangle(cornerRadius: expanded ? 24 : 999, style: .continuous)
+                XOSAsymmetricShape(corner: expanded ? 24 : 18, sharp: expanded ? 6 : 5)
+                    .fill(
+                        LinearGradient(
+                            colors: s.isDark
+                                ? [Color(hex: "1b1e26"), Color(hex: "0d0f14")]
+                                : [Color.white, Color(hex: "edf1f6")],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
             )
             .overlay(
-                RoundedRectangle(cornerRadius: expanded ? 24 : 999, style: .continuous)
-                    .stroke(s.isDark ? Color.white.opacity(0.18) : Color.black.opacity(0.1), lineWidth: 1)
+                XOSAsymmetricShape(corner: expanded ? 24 : 18, sharp: expanded ? 6 : 5)
+                    .stroke(
+                        LinearGradient(
+                            colors: [s.isDark ? Color.white.opacity(0.32) : Color.black.opacity(0.12), s.accentColor.opacity(0.8)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1.25
+                    )
             )
             .shadow(color: .black.opacity(expanded ? 0.3 : 0.22), radius: expanded ? 20 : 12, x: 0, y: expanded ? 10 : 5)
             .offset(y: min(0, dragOffset))
@@ -299,11 +314,7 @@ struct XOSNotificationStackList: View {
             .buttonStyle(.plain)
         }
         .padding(14)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(cardStroke, lineWidth: 1)
-        )
+        .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 22, sharp: 5, glowIntensity: 0.7)
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .onTapGesture(perform: onTap)
     }

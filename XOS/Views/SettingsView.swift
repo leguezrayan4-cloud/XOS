@@ -52,6 +52,7 @@ struct SettingsView: View {
                         homeScreenCard
                         lockScreenCard
                         notificationsCard
+                        panoramaCard
                         languageCard
                     }
                     .padding(.horizontal, 18)
@@ -119,8 +120,7 @@ struct SettingsView: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity)
-        .background(cardBackground, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(s.accentColor.opacity(0.35), lineWidth: 1))
+        .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 30, sharp: 6, glowIntensity: 1.15)
     }
 
     @ViewBuilder
@@ -354,6 +354,72 @@ struct SettingsView: View {
         }
     }
 
+    // MARK: - X-Panorama
+    private var panoramaCard: some View {
+        settingsCard(title: s.t("X-Panorama", "X-Panorama"), icon: "circle.dotted.3.connected.to.circle") {
+            Text(s.t("Orientation de l’anneau", "Ring orientation"))
+                .font(.subheadline.weight(.medium))
+            HStack(spacing: 10) {
+                pillOption(title: s.t("Verticale", "Vertical"), icon: "rectangle.portrait", selected: s.panoramaOrientation == .vertical) {
+                    s.setPanoramaOrientation(.vertical)
+                }
+                pillOption(title: s.t("Horizontale", "Horizontal"), icon: "rectangle", selected: s.panoramaOrientation == .horizontal) {
+                    s.setPanoramaOrientation(.horizontal)
+                }
+            }
+
+            Text(s.t("Après le relâchement", "After release"))
+                .font(.subheadline.weight(.medium)).padding(.top, 4)
+            HStack(spacing: 10) {
+                pillOption(title: s.t("Arrêt immédiat", "Stop"), icon: "pause.fill", selected: s.panoramaReleaseMode == .immediate) {
+                    s.setPanoramaReleaseMode(.immediate)
+                }
+                pillOption(title: s.t("Inertie", "Inertia"), icon: "wind", selected: s.panoramaReleaseMode == .inertia) {
+                    s.setPanoramaReleaseMode(.inertia)
+                }
+            }
+
+            Divider().overlay(Color.primary.opacity(0.08)).padding(.vertical, 3)
+            Toggle(isOn: Binding(get: { s.panoramaRevealEnabled }, set: { s.setPanoramaRevealEnabled($0) })) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(s.t("Apparition progressive", "Progressive reveal")).font(.subheadline.weight(.semibold))
+                    Text(s.t("Les cartes apparaissent une par une sans bloquer la rotation.", "Cards appear one by one without blocking rotation.")).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .tint(s.accentColor)
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text(s.t("Durée du fondu", "Fade duration")).font(.subheadline)
+                    Spacer()
+                    Text(String(format: "%.2f s", s.panoramaFadeDuration)).font(.caption.monospacedDigit()).foregroundStyle(s.accentColor)
+                }
+                Slider(value: Binding(get: { s.panoramaFadeDuration }, set: { s.setPanoramaFadeDuration($0) }), in: 0.08...1.0, step: 0.04).tint(s.accentColor)
+            }
+            .disabled(!s.panoramaRevealEnabled)
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text(s.t("Intervalle entre les cartes", "Interval between cards")).font(.subheadline)
+                    Spacer()
+                    Text(String(format: "%.2f s", s.panoramaRevealInterval)).font(.caption.monospacedDigit()).foregroundStyle(s.accentColor)
+                }
+                Slider(value: Binding(get: { s.panoramaRevealInterval }, set: { s.setPanoramaRevealInterval($0) }), in: 0.1...1.5, step: 0.05).tint(s.accentColor)
+            }
+            .disabled(!s.panoramaRevealEnabled)
+
+            Text(s.t("Ordre d’apparition", "Reveal order")).font(.subheadline.weight(.medium))
+            VStack(spacing: 8) {
+                pillOption(title: s.t("Aléatoire", "Random"), icon: "shuffle", selected: s.panoramaRevealOrder == .random) { s.setPanoramaRevealOrder(.random) }
+                HStack(spacing: 10) {
+                    pillOption(title: s.t("Depuis le haut", "From top"), icon: "arrow.down.to.line", selected: s.panoramaRevealOrder == .top) { s.setPanoramaRevealOrder(.top) }
+                    pillOption(title: s.t("Depuis le bas", "From bottom"), icon: "arrow.up.to.line", selected: s.panoramaRevealOrder == .bottom) { s.setPanoramaRevealOrder(.bottom) }
+                }
+            }
+            .disabled(!s.panoramaRevealEnabled)
+        }
+    }
+
     // MARK: - Langue
     private var languageCard: some View {
         settingsCard(title: s.t("Langue", "Language"), icon: "globe") {
@@ -477,8 +543,7 @@ struct SettingsView: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(cardBackground, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(Color.primary.opacity(0.08), lineWidth: 1))
+        .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 26, sharp: 6, glowIntensity: 0.75)
     }
 
     private func pillOption(title: String, icon: String?, selected: Bool, action: @escaping () -> Void) -> some View {
@@ -492,7 +557,8 @@ struct SettingsView: View {
             .frame(maxWidth: .infinity)
             .frame(height: 44)
             .foregroundStyle(selected ? .white : .primary)
-            .background(selected ? s.accentColor : Color.primary.opacity(0.07), in: Capsule())
+            .background(selected ? s.accentColor : Color.primary.opacity(0.07), in: XOSAsymmetricShape(corner: 16, sharp: 4))
+            .overlay(XOSAsymmetricShape(corner: 16, sharp: 4).stroke(selected ? Color.white.opacity(0.35) : Color.primary.opacity(0.1), lineWidth: 1))
         }
         .buttonStyle(.plain)
     }

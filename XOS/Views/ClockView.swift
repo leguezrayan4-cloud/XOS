@@ -190,14 +190,7 @@ private struct ClockGlassCard<Content: View>: View {
     var body: some View {
         content
             .padding(16)
-            .background(
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(.ultraThinMaterial)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .stroke(s.isDark ? Color.white.opacity(0.12) : Color.black.opacity(0.08), lineWidth: 1)
-            )
+            .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 26, sharp: 6, glowIntensity: 0.85)
     }
 }
 

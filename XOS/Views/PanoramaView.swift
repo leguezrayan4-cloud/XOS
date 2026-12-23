@@ -1,184 +1,261 @@
 import SwiftUI
 import UIKit
 
-/// Étape 5 de XOS (refonte visuelle et gestuelle) : Multitâche X-Panorama 3D
-/// - Aucun bouton parasite (ni Accueil, ni Corbeille, ni croix sur les cartes)
-/// - Tout se pilote avec le seul bouton signature "Coin X" en bas à droite
-/// - Cartes en verre dépoli opaque avec halo de couleur et profondeur 3D
-/// - Glisser une carte vers le haut pour la fermer avec animation
-/// - Tap carte latérale = amener devant · Tap carte centrale = ouvrir en grand
+/// Sélecteur spatial X-Panorama. Les cartes restent des aperçus statiques :
+/// une seule application est affichée par RootView à la fois.
 struct PanoramaView: View {
     @EnvironmentObject var s: XOSState
     @State private var angle: Double = 0
-    @State private var prevX: CGFloat? = nil
-    @State private var accumDelta: Double = 0
-    @State private var speedBoost: Double = 1.0
-    @State private var appeared = false
+    @State private var previousX: CGFloat?
+    @State private var previousY: CGFloat?
+    @State private var accumulatedDelta: Double = 0
+    @State private var speedBoost: Double = 1
+    @State private var revealedIDs: Set<String> = []
+    @State private var revealWork: [DispatchWorkItem] = []
+    @State private var lastDragRate: Double = 0
+    @State private var settleWork: DispatchWorkItem?
+    @State private var selectedID: String?
+    @State private var selectionWork: DispatchWorkItem?
 
     var body: some View {
         ZStack {
-            // Fond cinématique profond
-            ZStack {
-                (s.isDark ? Color(hex: "05070d") : Color(hex: "eef2f8"))
-                    .ignoresSafeArea()
-                RadialGradient(
-                    colors: [
-                        s.accentColor.opacity(s.isDark ? 0.22 : 0.14),
-                        Color.clear
-                    ],
-                    center: .center,
-                    startRadius: 20,
-                    endRadius: 360
-                )
+            (s.isDark ? Color(hex: "05070d") : Color(hex: "eef2f8"))
                 .ignoresSafeArea()
+            RadialGradient(colors: [s.accentColor.opacity(s.isDark ? 0.22 : 0.14), .clear], center: .center, startRadius: 20, endRadius: 360)
+                .ignoresSafeArea()
+
+            if s.recentApps.isEmpty {
+                VStack(spacing: 14) {
+                    Image(systemName: "square.stack.3d.up").font(.system(size: 46, weight: .ultraLight)).foregroundStyle(s.accentColor.opacity(0.85))
+                    Text(s.t("Aucune app ouverte", "No open apps")).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                }
+            } else {
+                GeometryReader { geo in
+                    let total = s.recentApps.count
+                    let vertical = s.panoramaOrientation == .vertical
+                    let radius = min(vertical ? geo.size.width * 0.78 : geo.size.height * 0.78, vertical ? 310 : 270)
+                    let cardWidth: CGFloat = vertical ? 188 : 164
+                    let cardHeight: CGFloat = vertical ? 314 : 276
+
+                    ZStack {
+                        ForEach(Array(s.recentApps.enumerated()), id: \.element) { index, id in
+                            if let app = xBaseApps.first(where: { $0.id == id }) {
+                                let relative = wrappedDelta(index: Double(index), center: angle, total: Double(total))
+                                let theta = relative * 2 * Double.pi / Double(max(total, 1))
+                                let horizontalPosition = CGFloat(sin(theta)) * radius
+                                let verticalPosition = -CGFloat(cos(theta)) * radius * 0.72
+                                let depth = (cos(theta) + 1) / 2
+                                let scale = 0.72 + depth * 0.28
+                                let visible = revealedIDs.contains(id) || !s.panoramaRevealEnabled
+                                let depthOpacity = max(0.12, min(1, 0.22 + depth * 0.78))
+                                let isSelected = selectedID == id
+                                let x = vertical ? horizontalPosition : CGFloat(cos(theta)) * radius * 0.72
+                                let y = vertical ? verticalPosition : CGFloat(sin(theta)) * radius * 0.62
+                                let yaw = vertical ? -relative * (360.0 / Double(total)) : 0
+                                let pitch = vertical ? 0 : relative * (360.0 / Double(total))
+
+                                PanoramaCard(
+                                    app: app,
+                                    label: s.appName(app),
+                                    isCenter: abs(relative) < 0.45,
+                                    shape: s.iconShape,
+                                    style: s.iconStyle,
+                                    accent: s.accentColor,
+                                    isDark: s.isDark,
+                                    onTap: { openCard(id) }
+                                )
+                                .frame(width: cardWidth, height: cardHeight)
+                                .scaleEffect(scale * (isSelected ? 3.05 : 1))
+                                .rotation3DEffect(.degrees(isSelected ? 0 : yaw), axis: (x: 0, y: 1, z: 0), perspective: 0.32)
+                                .rotation3DEffect(.degrees(isSelected ? 0 : pitch), axis: (x: 1, y: 0, z: 0), perspective: 0.32)
+                                .offset(x: isSelected ? 0 : x, y: isSelected ? 0 : y)
+                                .blur(radius: selectedID == nil ? (visible ? max(0, (1 - depth) * 2.8) : 1) : (isSelected ? 0 : 14))
+                                .opacity(selectedID == nil ? (visible ? depthOpacity : 0) : (isSelected ? 1 : 0))
+                                .allowsHitTesting(visible && selectedID == nil)
+                                .zIndex(isSelected ? 1000 : depth * 100 + (visible ? 1 : 0))
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(Rectangle())
+                    .simultaneousGesture(adaptiveRingDrag(width: geo.size.width, height: geo.size.height, total: total))
+                }
             }
 
-            // Indicateur de vitesse discret uniquement lors d'un défilement rapide
             if speedBoost > 1.25 {
                 VStack {
-                    Text(String(format: "×%.1f", speedBoost))
-                        .font(.caption.weight(.bold))
-                        .monospacedDigit()
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 5)
-                        .background(s.accentColor.opacity(0.9), in: Capsule())
-                        .padding(.top, 24)
+                    Text(String(format: "×%.1f", speedBoost)).font(.caption.weight(.bold)).monospacedDigit()
+                        .foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 5)
+                        .background(s.accentColor.opacity(0.9), in: Capsule()).padding(.top, 24)
                     Spacer()
                 }
                 .transition(.scale(scale: 0.8).combined(with: .opacity))
                 .zIndex(200)
             }
-
-            // Scène 3D épurée (zéro bouton autour)
-            if s.recentApps.isEmpty {
-                VStack(spacing: 14) {
-                    Image(systemName: "square.stack.3d.up")
-                        .font(.system(size: 46, weight: .ultraLight))
-                        .foregroundStyle(s.accentColor.opacity(0.85))
-                    Text(s.t("Aucune app ouverte", "No open apps"))
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.secondary)
-                }
-            } else {
-                GeometryReader { geo in
-                    let n = max(s.recentApps.count, 1)
-                    let step = 360.0 / Double(max(n, 4))
-
-                    ZStack {
-                        ForEach(Array(s.recentApps.enumerated()), id: \.element) { i, id in
-                            if let app = xBaseApps.first(where: { $0.id == id }) {
-                                let rel = shortestWrappedDelta(index: Double(i), center: angle, total: Double(n))
-                                let absRel = abs(rel)
-                                let deg = rel * min(32.0, step * 0.56)
-                                let rad = deg * .pi / 180.0
-                                let x = sin(rad) * 290.0
-                                let scale = (appeared ? 1.0 : 0.78) * max(0.7, 1.0 - absRel * 0.11)
-                                let opacity = (appeared ? 1.0 : 0.0) * (absRel > 2.4 ? 0.0 : max(0.28, 1.0 - absRel * 0.28))
-                                let depthBlur = absRel > 0.55 ? min(2.2, absRel * 0.85) : 0
-
-                                PanoramaCard(
-                                    app: app,
-                                    label: s.appName(app),
-                                    isCenter: absRel < 0.45,
-                                    shape: s.iconShape,
-                                    style: s.iconStyle,
-                                    accent: s.accentColor,
-                                    isDark: s.isDark,
-                                    onTap: { tapCard(index: i, id: id, total: n) },
-                                    onClose: {
-                                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                                        withAnimation(.spring(response: 0.4, dampingFraction: 0.84)) {
-                                            s.closeAppCard(id)
-                                        }
-                                    }
-                                )
-                                .offset(x: x)
-                                .scaleEffect(scale)
-                                .blur(radius: depthBlur)
-                                .rotation3DEffect(.degrees(-deg), axis: (x: 0, y: 1, z: 0), perspective: 0.42)
-                                .opacity(opacity)
-                                .zIndex(100 - absRel * 12)
-                            }
-                        }
-                    }
-                    .frame(width: geo.size.width, height: geo.size.height)
-                    .contentShape(Rectangle())
-                    .simultaneousGesture(adaptiveRingDrag(width: geo.size.width, total: n))
-                }
-            }
         }
-        .onAppear {
-            if let openID = s.openAppID, let idx = s.recentApps.firstIndex(of: openID) {
-                angle = Double(idx)
-            } else {
-                angle = 0
-            }
-            withAnimation(.spring(response: 0.46, dampingFraction: 0.82)) {
-                appeared = true
-            }
-        }
+        .onAppear(perform: preparePanorama)
+        .onDisappear(perform: cancelReveal)
         .animation(.easeInOut(duration: 0.16), value: speedBoost > 1.25)
     }
 
-    private func shortestWrappedDelta(index: Double, center: Double, total: Double) -> Double {
-        var d = (index - center).truncatingRemainder(dividingBy: total)
-        if d < 0 { d += total }
-        if d > total / 2 { d -= total }
-        return d
+    private func wrappedDelta(index: Double, center: Double, total: Double) -> Double {
+        guard total > 0 else { return 0 }
+        var delta = (index - center).truncatingRemainder(dividingBy: total)
+        if delta < 0 { delta += total }
+        if delta > total / 2 { delta -= total }
+        return delta
     }
 
-    private func adaptiveRingDrag(width: CGFloat, total: Int) -> some Gesture {
+    private func preparePanorama() {
+        cancelReveal()
+        if let active = s.openAppID, let index = s.recentApps.firstIndex(of: active) { angle = Double(index) }
+        else { angle = 0 }
+        revealedIDs = s.panoramaRevealEnabled ? [] : Set(s.recentApps)
+        guard s.panoramaRevealEnabled else { return }
+        let order = revealOrder(for: s.recentApps)
+        for (position, id) in order.enumerated() {
+            let work = DispatchWorkItem {
+                withAnimation(.easeInOut(duration: s.panoramaFadeDuration)) { _ = revealedIDs.insert(id) }
+            }
+            revealWork.append(work)
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(position) * s.panoramaRevealInterval, execute: work)
+        }
+    }
+
+    /// L'ordre est construit depuis la position angulaire réelle des cartes.
+    private func revealOrder(for ids: [String]) -> [String] {
+        let count = ids.count
+        guard count > 1 else { return ids }
+        if s.panoramaRevealOrder == .random { return ids.shuffled() }
+        let topFirst = s.panoramaRevealOrder == .top
+        let vertical = s.panoramaOrientation == .vertical
+        let positions = ids.enumerated().map { item -> (String, Double, Double) in
+            let relative = wrappedDelta(index: Double(item.offset), center: angle, total: Double(count))
+            let theta = relative * 2 * Double.pi / Double(count)
+            let x = vertical ? sin(theta) : cos(theta)
+            let y = vertical ? -cos(theta) : sin(theta)
+            return (item.element, x, y)
+        }
+        // Classement basé sur les coordonnées réelles de l'anneau :
+        // haut/bas en mode vertical comme horizontal, et d'abord les cartes
+        // les plus proches de l'axe central de chaque demi-anneau.
+        let upper = positions.filter { $0.2 < 0 }.sorted { abs($0.1) < abs($1.1) }
+        let lower = positions.filter { $0.2 >= 0 }.sorted { abs($0.1) < abs($1.1) }
+        var result: [String] = []
+        var upperIndex = 0
+        var lowerIndex = 0
+        var takeUpper = topFirst
+        while upperIndex < upper.count || lowerIndex < lower.count {
+            if takeUpper, upperIndex < upper.count {
+                result.append(upper[upperIndex].0)
+                upperIndex += 1
+            } else if !takeUpper, lowerIndex < lower.count {
+                result.append(lower[lowerIndex].0)
+                lowerIndex += 1
+            } else if upperIndex < upper.count {
+                result.append(upper[upperIndex].0)
+                upperIndex += 1
+            } else if lowerIndex < lower.count {
+                result.append(lower[lowerIndex].0)
+                lowerIndex += 1
+            }
+            takeUpper.toggle()
+        }
+        return result
+    }
+
+    private func cancelReveal() {
+        revealWork.forEach { $0.cancel() }
+        revealWork.removeAll()
+        selectionWork?.cancel()
+        selectionWork = nil
+        settleWork?.cancel()
+        settleWork = nil
+    }
+
+    /// Conserve le modèle adaptatif historique : distance au bord, déplacement restant,
+    /// quantité de cartes, vitesse de base et plafond de 4,8×.
+    private func adaptiveRingDrag(width: CGFloat, height: CGFloat, total: Int) -> some Gesture {
         DragGesture(minimumDistance: 8)
-            .onChanged { v in
+            .onChanged { value in
                 guard total > 1 else { return }
-                let currX = v.location.x
-                guard let last = prevX else {
-                    prevX = currX
-                    accumDelta = 0
+                let vertical = s.panoramaOrientation == .vertical
+                let coordinate = vertical ? value.location.x : value.location.y
+                let last = vertical ? previousX : previousY
+                if last == nil {
+                    settleWork?.cancel()
+                    settleWork = nil
+                    previousX = vertical ? coordinate : nil
+                    previousY = vertical ? nil : coordinate
+                    accumulatedDelta = 0
+                    lastDragRate = 0
                     return
                 }
-                let stepDx = currX - last
-                prevX = currX
-                guard stepDx != 0 else { return }
-
-                let basePxPerCard = max(64.0, Double(width) * 0.28)
-                let movingLeft = stepDx < 0
-                let distToEdge = max(12.0, Double(movingLeft ? currX : (width - currX)))
-                let remaining = max(0.25, Double(total) - abs(accumDelta))
-
-                let requiredPerPx = remaining / max(distToEdge * 0.88, 18.0)
-                let basePerPx = 1.0 / basePxPerCard
-                let proximity = 1.0 - min(1.0, distToEdge / (Double(width) * 0.48))
-                let adaptive = max(basePerPx, requiredPerPx * (0.35 + proximity * 0.95))
-                let finalRate = min(adaptive, basePerPx * 4.8)
-
-                speedBoost = finalRate / basePerPx
-                let delta = Double(-stepDx) * finalRate
+                let deltaFinger = coordinate - (last ?? coordinate)
+                previousX = vertical ? coordinate : nil
+                previousY = vertical ? nil : coordinate
+                guard deltaFinger != 0 else { return }
+                let dimension = Double(vertical ? width : height)
+                let basePixelsPerCard = max(64.0, dimension * 0.28)
+                let movingTowardStart = deltaFinger < 0
+                let distanceToEdge = max(12.0, Double(movingTowardStart ? coordinate : (CGFloat(dimension) - coordinate)))
+                let remaining = max(0.25, Double(total) - abs(accumulatedDelta))
+                let requiredPerPixel = remaining / max(distanceToEdge * 0.88, 18.0)
+                let basePerPixel = 1.0 / basePixelsPerCard
+                let proximity = 1.0 - min(1.0, distanceToEdge / (dimension * 0.48))
+                let adaptive = max(basePerPixel, requiredPerPixel * (0.35 + proximity * 0.95))
+                let finalRate = min(adaptive, basePerPixel * 4.8)
+                speedBoost = finalRate / basePerPixel
+                lastDragRate = finalRate
+                let delta = Double(-deltaFinger) * finalRate
                 angle += delta
-                accumDelta += delta
+                accumulatedDelta += delta
+                dragVelocity = delta
             }
-            .onEnded { _ in
-                prevX = nil
-                speedBoost = 1.0
-                withAnimation(.spring(response: 0.42, dampingFraction: 0.8)) {
-                    angle = angle.rounded()
+            .onEnded { value in
+                previousX = nil
+                previousY = nil
+                speedBoost = 1
+
+                if s.panoramaReleaseMode == .inertia {
+                    // Estimation de l'élan à partir de la distance prédite par SwiftUI,
+                    // convertie avec le même taux adaptatif que celui du glissement.
+                    let isVertical = s.panoramaOrientation == .vertical
+                    let extra = isVertical
+                        ? value.predictedEndTranslation.width - value.translation.width
+                        : value.predictedEndTranslation.height - value.translation.height
+                    let momentum = max(-1.8, min(1.8, Double(-extra) * lastDragRate))
+                    withAnimation(.easeOut(duration: 0.55)) {
+                        angle += momentum
+                    }
+
+                    let settle = DispatchWorkItem {
+                        guard previousX == nil && previousY == nil else { return }
+                        withAnimation(.spring(response: 0.42, dampingFraction: 0.82)) {
+                            angle = angle.rounded()
+                        }
+                        accumulatedDelta = 0
+                    }
+                    settleWork?.cancel()
+                    settleWork = settle
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.56, execute: settle)
+                } else {
+                    withAnimation(.spring(response: 0.42, dampingFraction: 0.82)) {
+                        angle = angle.rounded()
+                    }
+                    accumulatedDelta = 0
                 }
+                lastDragRate = 0
             }
     }
 
-    private func tapCard(index i: Int, id: String, total: Int) {
-        let rel = shortestWrappedDelta(index: Double(i), center: angle, total: Double(total))
-        if abs(rel) < 0.45 {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
-                s.openApp(id)
-            }
-        } else {
-            withAnimation(.spring(response: 0.44, dampingFraction: 0.8)) {
-                angle += rel
-            }
-        }
+    private func openCard(_ id: String) {
+        guard selectedID == nil else { return }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        withAnimation(.spring(response: 0.58, dampingFraction: 0.88)) { selectedID = id }
+        let work = DispatchWorkItem { s.openApp(id) }
+        selectionWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.58, execute: work)
     }
 }
 
@@ -191,39 +268,36 @@ private struct PanoramaCard: View {
     let accent: Color
     let isDark: Bool
     let onTap: () -> Void
-    let onClose: () -> Void
-
-    @State private var dy: CGFloat = 0
 
     var body: some View {
-        let cardCorner: CGFloat = shape == .square ? 18 : 32
+        let cardShape = XOSAsymmetricShape(corner: 44, sharp: 8)
         let appC1 = Color(hex: app.c1)
         let appC2 = Color(hex: app.c2)
 
         ZStack {
-            // 1. Fond opaque dégradé (empêche tout texte derrière de traverser)
-            RoundedRectangle(cornerRadius: cardCorner, style: .continuous)
+            // 1. Verre fumé opaque Style 1 (aucun texte ne traverse)
+            cardShape
                 .fill(
                     LinearGradient(
                         colors: isDark
-                            ? [Color(hex: "141a2a"), Color(hex: "0b0f18")]
-                            : [Color.white, Color(hex: "edf2f9")],
+                            ? [Color(hex: "1b1e26"), Color(hex: "0b0d12")]
+                            : [Color.white, Color(hex: "ebf0f6")],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
                 )
 
-            // 2. Halo lumineux aux couleurs de l'app
-            RoundedRectangle(cornerRadius: cardCorner, style: .continuous)
+            // 2. Reflet électrique concentré sur le coin bas-droit arrondi
+            cardShape
                 .fill(
                     RadialGradient(
                         colors: [
-                            appC1.opacity(isCenter ? (isDark ? 0.34 : 0.22) : (isDark ? 0.18 : 0.1)),
+                            appC1.opacity(isCenter ? (isDark ? 0.38 : 0.22) : (isDark ? 0.18 : 0.1)),
                             Color.clear
                         ],
-                        center: .center,
-                        startRadius: 10,
-                        endRadius: 155
+                        center: .bottomTrailing,
+                        startRadius: 4,
+                        endRadius: 165
                     )
                 )
 
@@ -284,12 +358,12 @@ private struct PanoramaCard: View {
         }
         .frame(width: 204, height: 342)
         .overlay(
-            RoundedRectangle(cornerRadius: cardCorner, style: .continuous)
+            cardShape
                 .stroke(
                     LinearGradient(
                         colors: isCenter
-                            ? [Color.white.opacity(isDark ? 0.45 : 0.9), appC1.opacity(0.65), Color.white.opacity(isDark ? 0.12 : 0.35)]
-                            : [Color.white.opacity(isDark ? 0.18 : 0.6), Color.clear],
+                            ? [isDark ? Color.white.opacity(0.45) : Color.black.opacity(0.18), isDark ? Color.white.opacity(0.1) : Color.black.opacity(0.06), appC1.opacity(0.9)]
+                            : [isDark ? Color.white.opacity(0.18) : Color.black.opacity(0.1), appC1.opacity(0.35)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
@@ -301,29 +375,9 @@ private struct PanoramaCard: View {
             radius: isCenter ? 28 : 16,
             y: isCenter ? 16 : 10
         )
-        .offset(y: dy)
-        .opacity(dy < 0 ? max(0, 1 + Double(dy) / 280) : 1)
-        .contentShape(RoundedRectangle(cornerRadius: cardCorner, style: .continuous))
+        .contentShape(cardShape)
         .onTapGesture(perform: onTap)
-        .gesture(
-            DragGesture(minimumDistance: 12)
-                .onChanged { v in
-                    let vert = abs(v.translation.height) > abs(v.translation.width)
-                    if vert && v.translation.height < 0 {
-                        dy = v.translation.height
-                    }
-                }
-                .onEnded { v in
-                    if v.translation.height < -95 {
-                        withAnimation(.easeIn(duration: 0.18)) { dy = -520 }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.17) {
-                            onClose()
-                        }
-                    } else {
-                        withAnimation(.spring(response: 0.36, dampingFraction: 0.78)) { dy = 0 }
-                    }
-                }
-        )
+
     }
 }
 
@@ -336,6 +390,7 @@ private struct PanoramaCard: View {
 /// - Appui long : verrouille l'écran
 struct XCornerTrigger: View {
     @EnvironmentObject var s: XOSState
+    var isInteractive: Bool = true
     @State private var pressed = false
     @State private var dragOffset: CGSize = .zero
 
@@ -365,12 +420,14 @@ struct XCornerTrigger: View {
         .frame(width: 58, height: 58)
         .contentShape(Rectangle())
         .onTapGesture(count: 2) {
+            guard isInteractive else { return }
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             withAnimation(.spring(response: 0.36, dampingFraction: 0.84)) {
                 s.goHome()
             }
         }
         .onTapGesture(count: 1) {
+            guard isInteractive else { return }
             UIImpactFeedbackGenerator(style: .soft).impactOccurred()
             withAnimation(.spring(response: 0.4, dampingFraction: 0.82)) {
                 if s.showPano {
@@ -381,6 +438,7 @@ struct XCornerTrigger: View {
             }
         }
         .onLongPressGesture(minimumDuration: 0.48) {
+            guard isInteractive else { return }
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) {
                 s.lock()
@@ -389,10 +447,12 @@ struct XCornerTrigger: View {
         .gesture(
             DragGesture(minimumDistance: 16)
                 .onChanged { v in
+                    guard isInteractive else { return }
                     pressed = true
                     dragOffset = v.translation
                 }
                 .onEnded { v in
+                    guard isInteractive else { return }
                     let dx = v.translation.width
                     let dy = v.translation.height
                     pressed = false
