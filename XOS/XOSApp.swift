@@ -8,7 +8,7 @@ struct XOSApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(state)
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(state.isDark ? .dark : .light)
         }
     }
 }
