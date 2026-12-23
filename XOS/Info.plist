@@ -4,5 +4,6 @@
 <dict>
   <key>CFBundleDisplayName</key><string>XOS</string>
   <key>UILaunchScreen</key><dict/>
+  <key>NSCameraUsageDescription</key><string>XOS utilise la caméra pour prendre des photos dans Photos de XOS.</string>
 </dict>
 </plist>

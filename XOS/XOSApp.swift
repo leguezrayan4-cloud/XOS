@@ -9,6 +9,7 @@ struct XOSApp: App {
             RootView()
                 .environmentObject(state)
                 .preferredColorScheme(state.isDark ? .dark : .light)
+                .environment(\.colorScheme, state.isDark ? .dark : .light)
         }
     }
 }
