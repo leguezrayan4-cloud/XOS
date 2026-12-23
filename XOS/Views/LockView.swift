@@ -31,7 +31,7 @@ struct LockView: View {
             }
 
             if showCameraOverlay {
-                cameraPreviewPlaceholder
+                CameraView(onClose: { showCameraOverlay = false }, onOpenPhotos: nil)
                     .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
