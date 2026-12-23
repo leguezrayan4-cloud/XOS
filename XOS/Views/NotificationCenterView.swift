@@ -108,14 +108,26 @@ struct XOSDynamicBannerView: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 14)
-        .padding(.top, 8)
+        .padding(.top, safeTopInset + 8)
         .onAppear {
+            expanded = false
+            dragOffset = 0
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
                 withAnimation(.spring(response: 0.44, dampingFraction: 0.78)) {
                     expanded = true
                 }
             }
         }
+        .onDisappear {
+            expanded = false
+            dragOffset = 0
+        }
+    }
+
+    private var safeTopInset: CGFloat {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let window = scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? scenes.flatMap(\.windows).first
+        return max(window?.safeAreaInsets.top ?? 0, 12)
     }
 }
 
@@ -346,7 +358,6 @@ struct XOSNotificationStackList: View {
 // MARK: - Centre de notifications plein écran
 struct NotificationCenterView: View {
     @EnvironmentObject var s: XOSState
-    @State private var closeDragY: CGFloat = 0
 
     var body: some View {
         ZStack {
@@ -429,30 +440,6 @@ struct NotificationCenterView: View {
                 }
             }
         }
-        .offset(y: min(0, closeDragY))
-        .scaleEffect(1.0 - min(0.08, max(0, -closeDragY) / 1800))
-        .opacity(max(0.25, 1.0 - max(0, -closeDragY) / 380))
-        .gesture(
-            DragGesture(minimumDistance: 10)
-                .onChanged { v in
-                    if v.translation.height < 0 && abs(v.translation.height) > abs(v.translation.width) * 0.75 {
-                        closeDragY = v.translation.height
-                    }
-                }
-                .onEnded { v in
-                    let dy = v.translation.height
-                    let pred = v.predictedEndTranslation.height
-                    if dy < -95 || (dy < -30 && pred < -240) {
-                        withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
-                            closeDragY = 0
-                            s.showNC = false
-                        }
-                    } else {
-                        withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
-                            closeDragY = 0
-                        }
-                    }
-                }
-        )
+
     }
 }

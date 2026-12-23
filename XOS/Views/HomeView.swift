@@ -1,74 +1,613 @@
 import SwiftUI
 import UIKit
 
-/// Étape 3 de XOS : Écran d'accueil
-/// - Barre de statut : heure en haut à gauche, réseau + batterie en haut à droite
-/// - Grille par défaut : 4 colonnes × 4 lignes (personnalisable dans Réglages)
-/// - Icônes par défaut : carrés à 100 % (forme, style et libellés personnalisables dans Réglages)
+/// Étape 3 de XOS : Écran d'accueil (Style 1 : verre fumé asymétrique)
+/// - Mode navigation par défaut : toucher une app pour l'ouvrir, glisser entre les pages
+/// - Mode modification (appui long sur une icône OU sur un espace vide) :
+///   - Glisser-déposer réel avec cases libres (les trous sont autorisés) et décalage intelligent
+///   - Bordure lumineuse Style 1 + léger tremblement + bouton OK en haut
+///   - Historique Annuler / Rétablir + sauvegarde et chargement d'écrans d'accueil
 struct HomeView: View {
     @EnvironmentObject var s: XOSState
+
+    @State private var isEditing = false
+    @State private var wigglePhase = false
+    @State private var currentPage = 0
+    @State private var extraPages = 0
+
+    // État du glisser-déposer
+    @State private var draggingSlot: Int? = nil
+    @State private var dragLocation: CGPoint = .zero
+    @State private var dragStartCenter: CGPoint = .zero
+    @State private var hoveredSlot: Int? = nil
+
+    // Sauvegarde / chargement d'écrans d'accueil
+    @State private var showLayoutsSheet = false
+    @State private var newLayoutName = ""
+
+    private var hasAnyWidget: Bool {
+        s.showHomeClockWidget || s.showHomeBatteryWidget || s.showHomeTimerWidget
+    }
+
+    private func appLookup() -> [String: XOSAppItem] {
+        Dictionary(uniqueKeysWithValues: xBaseApps.map { ($0.id, $0) })
+    }
 
     var body: some View {
         GeometryReader { geo in
             let cols = max(2, min(s.gridColumns, 6))
             let rows = max(2, min(s.gridRows, 7))
-            let totalSlots = cols * rows
+            let effectiveRows = hasAnyWidget ? max(2, rows - 1) : rows
+            let slotsPerPage = cols * effectiveRows
+            let usedPages = max(1, Int(ceil(Double(max(1, s.homeSlots.count)) / Double(max(1, slotsPerPage)))))
+            let pageCount = max(usedPages, usedPages + extraPages)
+
             let spacing: CGFloat = cols >= 5 ? 10 : 14
             let horizontalPadding: CGFloat = 20
+            let rowSpacing: CGFloat = 18
             let usableWidth = max(120, geo.size.width - horizontalPadding * 2 - spacing * CGFloat(cols - 1))
             let tileSize = min(84, floor(usableWidth / CGFloat(cols)))
+            let cellHeight: CGFloat = tileSize + (s.showAppLabels ? 22 : 6)
 
             VStack(spacing: 0) {
                 statusBar
                     .padding(.horizontal, 22)
                     .padding(.top, 14)
-                    .padding(.bottom, 22)
+                    .padding(.bottom, 12)
 
-                let gridItems = Array(repeating: GridItem(.flexible(), spacing: spacing), count: cols)
+                if isEditing {
+                    editToolbar(pageCount: pageCount)
+                        .padding(.horizontal, horizontalPadding)
+                        .padding(.bottom, 12)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                } else if hasAnyWidget {
+                    widgetsStrip
+                        .padding(.horizontal, horizontalPadding)
+                        .padding(.bottom, 16)
+                        .transition(.opacity)
+                }
 
-                LazyVGrid(columns: gridItems, spacing: 22) {
-                    ForEach(0..<totalSlots, id: \.self) { index in
-                        if index < xBaseApps.count {
-                            let app = xBaseApps[index]
-                            Button {
-                                withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
-                                    s.openApp(app.id)
-                                }
-                            } label: {
-                                XOSAppIconTile(
-                                    app: app,
-                                    label: s.appName(app),
-                                    size: tileSize,
-                                    shape: s.iconShape,
-                                    style: s.iconStyle,
-                                    accent: s.accentColor,
-                                    showLabel: s.showAppLabels,
-                                    badgeCount: s.badgeCount(for: app.id)
-                                )
-                            }
-                            .buttonStyle(.plain)
-                        } else {
-                            // Emplacement libre (respecte la grille 4×4 par défaut)
-                            VStack(spacing: 6) {
-                                Color.clear
-                                    .frame(width: tileSize, height: tileSize)
-                                if s.showAppLabels {
-                                    Text(" ")
-                                        .font(.system(size: 11))
-                                }
-                            }
+                // Zone de pages (navigation normale = TabView paginé ; édition = page active interactive avec drag-and-drop)
+                if isEditing {
+                    editGridPage(
+                        pageIndex: currentPage,
+                        pageCount: pageCount,
+                        cols: cols,
+                        rows: effectiveRows,
+                        slotsPerPage: slotsPerPage,
+                        spacing: spacing,
+                        rowSpacing: rowSpacing,
+                        tileSize: tileSize,
+                        cellHeight: cellHeight,
+                        horizontalPadding: horizontalPadding
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                } else {
+                    TabView(selection: $currentPage) {
+                        ForEach(0..<pageCount, id: \.self) { pageIndex in
+                            normalGridPage(
+                                pageIndex: pageIndex,
+                                cols: cols,
+                                slotsPerPage: slotsPerPage,
+                                spacing: spacing,
+                                rowSpacing: rowSpacing,
+                                tileSize: tileSize,
+                                cellHeight: cellHeight,
+                                horizontalPadding: horizontalPadding
+                            )
+                            .tag(pageIndex)
                         }
                     }
+                    .tabViewStyle(.page(indexDisplayMode: pageCount > 1 ? .automatic : .never))
+                    .indexViewStyle(.page(backgroundDisplayMode: .never))
                 }
-                .padding(.horizontal, horizontalPadding)
-
-                Spacer()
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .onLongPressGesture(minimumDuration: 0.48) {
+                if !isEditing {
+                    enterEditMode()
+                }
+            }
+        }
+        .animation(.spring(response: 0.34, dampingFraction: 0.85), value: isEditing)
+        .onChange(of: isEditing) { editing in
+            if editing {
+                startWiggle()
+            } else {
+                wigglePhase = false
+                draggingSlot = nil
+                hoveredSlot = nil
+                extraPages = 0
+            }
+        }
+        .sheet(isPresented: $showLayoutsSheet) {
+            layoutsSheet
+                .environmentObject(s)
+                .preferredColorScheme(s.isDark ? .dark : .light)
+                .environment(\.colorScheme, s.isDark ? .dark : .light)
         }
     }
 
-    // MARK: - Barre de statut (Heure à gauche, réseau & batterie à droite)
+    // MARK: - Mode navigation normal
+    private func normalGridPage(
+        pageIndex: Int,
+        cols: Int,
+        slotsPerPage: Int,
+        spacing: CGFloat,
+        rowSpacing: CGFloat,
+        tileSize: CGFloat,
+        cellHeight: CGFloat,
+        horizontalPadding: CGFloat
+    ) -> some View {
+        let lookup = appLookup()
+        let gridItems = Array(repeating: GridItem(.flexible(), spacing: spacing), count: cols)
+        let startSlot = pageIndex * slotsPerPage
+
+        return VStack(spacing: 0) {
+            LazyVGrid(columns: gridItems, spacing: rowSpacing) {
+                ForEach(0..<slotsPerPage, id: \.self) { localIdx in
+                    let globalSlot = startSlot + localIdx
+                    let appID = globalSlot < s.homeSlots.count ? s.homeSlots[globalSlot] : nil
+
+                    if let id = appID, let app = lookup[id] {
+                        Button {
+                            withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
+                                s.openApp(app.id)
+                            }
+                        } label: {
+                            XOSAppIconTile(
+                                app: app,
+                                label: s.appName(app),
+                                size: tileSize,
+                                shape: s.iconShape,
+                                style: s.iconStyle,
+                                accent: s.accentColor,
+                                showLabel: s.showAppLabels,
+                                badgeCount: s.badgeCount(for: app.id)
+                            )
+                            .frame(height: cellHeight, alignment: .top)
+                        }
+                        .buttonStyle(.plain)
+                        .simultaneousGesture(
+                            LongPressGesture(minimumDuration: 0.45)
+                                .onEnded { _ in
+                                    enterEditMode()
+                                }
+                        )
+                    } else {
+                        Color.clear
+                            .frame(width: tileSize, height: cellHeight)
+                            .contentShape(Rectangle())
+                            .onLongPressGesture(minimumDuration: 0.45) {
+                                enterEditMode()
+                            }
+                    }
+                }
+            }
+            .padding(.horizontal, horizontalPadding)
+            Spacer(minLength: 24)
+        }
+    }
+
+    // MARK: - Mode modification (glisser-déposer réel avec cases libres)
+    private func editGridPage(
+        pageIndex: Int,
+        pageCount: Int,
+        cols: Int,
+        rows: Int,
+        slotsPerPage: Int,
+        spacing: CGFloat,
+        rowSpacing: CGFloat,
+        tileSize: CGFloat,
+        cellHeight: CGFloat,
+        horizontalPadding: CGFloat
+    ) -> some View {
+        let lookup = appLookup()
+        let startSlot = pageIndex * slotsPerPage
+
+        return GeometryReader { gridGeo in
+            let gridWidth = max(120, gridGeo.size.width - horizontalPadding * 2)
+            let colWidth = (gridWidth - spacing * CGFloat(cols - 1)) / CGFloat(cols)
+            let stepX = colWidth + spacing
+            let stepY = cellHeight + rowSpacing
+
+            func centerFor(localIndex: Int) -> CGPoint {
+                let r = localIndex / cols
+                let c = localIndex % cols
+                return CGPoint(
+                    x: horizontalPadding + CGFloat(c) * stepX + colWidth / 2,
+                    y: CGFloat(r) * stepY + cellHeight / 2
+                )
+            }
+
+            func localIndexFor(point: CGPoint) -> Int? {
+                let relX = point.x - horizontalPadding
+                let relY = point.y
+                guard relX >= -18 && relX <= gridWidth + 18 && relY >= -18 else { return nil }
+                let c = max(0, min(cols - 1, Int((relX / stepX).rounded(.towardZero))))
+                let r = max(0, min(rows - 1, Int((relY / stepY).rounded(.towardZero))))
+                let idx = r * cols + c
+                return idx < slotsPerPage ? idx : nil
+            }
+
+            return ZStack(alignment: .topLeading) {
+                // Cases (libres et occupées)
+                ForEach(0..<slotsPerPage, id: \.self) { localIdx in
+                    let globalSlot = startSlot + localIdx
+                    let appID = globalSlot < s.homeSlots.count ? s.homeSlots[globalSlot] : nil
+                    let pt = centerFor(localIndex: localIdx)
+                    let isTarget = hoveredSlot == globalSlot && draggingSlot != globalSlot
+                    let isDraggingThis = draggingSlot == globalSlot
+
+                    ZStack {
+                        // Emplacement cible lumineux Style 1
+                        XOSAsymmetricShape(corner: s.iconShape == .square ? 8 : 18, sharp: 4)
+                            .stroke(
+                                isTarget ? s.accentColor : Color.primary.opacity(appID == nil ? 0.14 : 0.0),
+                                style: StrokeStyle(lineWidth: isTarget ? 2.2 : 1.0, dash: isTarget ? [] : [4, 4])
+                            )
+                            .background(
+                                XOSAsymmetricShape(corner: s.iconShape == .square ? 8 : 18, sharp: 4)
+                                    .fill(isTarget ? s.accentColor.opacity(0.18) : Color.clear)
+                            )
+                            .frame(width: tileSize + 8, height: tileSize + 8)
+                            .offset(y: s.showAppLabels ? -8 : 0)
+
+                        if let id = appID, let app = lookup[id], !isDraggingThis {
+                            XOSAppIconTile(
+                                app: app,
+                                label: s.appName(app),
+                                size: tileSize,
+                                shape: s.iconShape,
+                                style: s.iconStyle,
+                                accent: s.accentColor,
+                                showLabel: s.showAppLabels,
+                                badgeCount: s.badgeCount(for: app.id)
+                            )
+                            .overlay(
+                                XOSAsymmetricShape(corner: s.iconShape == .square ? 8 : 18, sharp: 4)
+                                    .stroke(s.accentColor.opacity(0.75), lineWidth: 1.5)
+                                    .frame(width: tileSize + 6, height: tileSize + 6)
+                                    .offset(y: s.showAppLabels ? -9 : 0)
+                            )
+                            .rotationEffect(.degrees(wigglePhase ? (localIdx % 2 == 0 ? 1.8 : -1.8) : (localIdx % 2 == 0 ? -1.8 : 1.8)))
+                            .contentShape(Rectangle())
+                            .gesture(
+                                DragGesture(minimumDistance: 2, coordinateSpace: .named("XOSHomeEditGrid"))
+                                    .onChanged { value in
+                                        if draggingSlot == nil {
+                                            draggingSlot = globalSlot
+                                            dragStartCenter = pt
+                                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                        }
+                                        dragLocation = value.location
+                                        if let targetLocal = localIndexFor(point: value.location) {
+                                            hoveredSlot = startSlot + targetLocal
+                                        } else {
+                                            hoveredSlot = nil
+                                        }
+                                    }
+                                    .onEnded { value in
+                                        if let from = draggingSlot, let targetLocal = localIndexFor(point: value.location) {
+                                            let to = startSlot + targetLocal
+                                            if to != from {
+                                                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                                                withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                                                    s.moveHomeApp(fromSlot: from, toSlot: to)
+                                                }
+                                            }
+                                        }
+                                        draggingSlot = nil
+                                        hoveredSlot = nil
+                                    }
+                            )
+                        }
+                    }
+                    .frame(width: colWidth, height: cellHeight)
+                    .position(x: pt.x, y: pt.y)
+                }
+
+                // Icône flottante suivie sous le doigt
+                if let dragging = draggingSlot,
+                   dragging < s.homeSlots.count,
+                   let id = s.homeSlots[dragging],
+                   let app = lookup[id] {
+                    XOSAppIconTile(
+                        app: app,
+                        label: s.appName(app),
+                        size: tileSize,
+                        shape: s.iconShape,
+                        style: s.iconStyle,
+                        accent: s.accentColor,
+                        showLabel: s.showAppLabels,
+                        badgeCount: s.badgeCount(for: app.id)
+                    )
+                    .scaleEffect(1.12)
+                    .shadow(color: s.accentColor.opacity(0.55), radius: 18, y: 8)
+                    .position(dragLocation == .zero ? dragStartCenter : dragLocation)
+                    .allowsHitTesting(false)
+                    .zIndex(100)
+                }
+            }
+            .coordinateSpace(name: "XOSHomeEditGrid")
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .overlay(alignment: .bottom) {
+            // Sélecteur de page pendant l'édition (+ Page libre)
+            HStack(spacing: 12) {
+                Button {
+                    if currentPage > 0 { currentPage -= 1 }
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.caption.weight(.bold))
+                        .frame(width: 32, height: 32)
+                }
+                .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: s.accentColor, corner: 10, sharp: 3))
+                .disabled(currentPage == 0)
+                .opacity(currentPage == 0 ? 0.35 : 1)
+
+                Text("\(s.t("Page", "Page")) \(currentPage + 1) / \(pageCount)")
+                    .font(.caption.weight(.semibold))
+                    .monospacedDigit()
+
+                Button {
+                    if currentPage + 1 < pageCount {
+                        currentPage += 1
+                    } else {
+                        extraPages += 1
+                        currentPage += 1
+                    }
+                } label: {
+                    Image(systemName: currentPage + 1 < pageCount ? "chevron.right" : "plus")
+                        .font(.caption.weight(.bold))
+                        .frame(width: 32, height: 32)
+                }
+                .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: s.accentColor, corner: 10, sharp: 3))
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 18, sharp: 4, glowIntensity: 0.75)
+            .padding(.bottom, 54)
+        }
+    }
+
+    // MARK: - Barre du mode modification
+    private func editToolbar(pageCount: Int) -> some View {
+        HStack(spacing: 8) {
+            Button {
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                    s.undoHomeLayout()
+                }
+            } label: {
+                Image(systemName: "arrow.uturn.backward")
+                    .font(.caption.weight(.bold))
+                    .frame(width: 34, height: 34)
+            }
+            .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: s.accentColor, corner: 11, sharp: 3))
+            .disabled(!s.canUndoHomeLayout)
+            .opacity(s.canUndoHomeLayout ? 1 : 0.35)
+
+            Button {
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                    s.redoHomeLayout()
+                }
+            } label: {
+                Image(systemName: "arrow.uturn.forward")
+                    .font(.caption.weight(.bold))
+                    .frame(width: 34, height: 34)
+            }
+            .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: s.accentColor, corner: 11, sharp: 3))
+            .disabled(!s.canRedoHomeLayout)
+            .opacity(s.canRedoHomeLayout ? 1 : 0.35)
+
+            Button {
+                showLayoutsSheet = true
+            } label: {
+                Label(s.t("Dispositions", "Layouts"), systemImage: "bookmark.fill")
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 10)
+                    .frame(height: 34)
+            }
+            .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: s.accentColor, corner: 11, sharp: 3))
+
+            Spacer()
+
+            Button {
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                    isEditing = false
+                }
+            } label: {
+                Text(s.t("OK", "Done"))
+                    .font(.caption.weight(.bold))
+                    .padding(.horizontal, 16)
+                    .frame(height: 34)
+            }
+            .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: s.accentColor, isPrimary: true, corner: 12, sharp: 3))
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 20, sharp: 4, glowIntensity: 0.9)
+    }
+
+    // MARK: - Feuille de sauvegarde / chargement d'écrans d'accueil
+    private var layoutsSheet: some View {
+        NavigationStack {
+            VStack(spacing: 14) {
+                HStack(spacing: 10) {
+                    TextField(s.t("Nom de la disposition…", "Layout name…"), text: $newLayoutName)
+                        .font(.subheadline)
+                        .padding(.horizontal, 14)
+                        .frame(height: 44)
+                        .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 14, sharp: 4, glowIntensity: 0.65)
+
+                    Button {
+                        s.saveHomeLayout(name: newLayoutName)
+                        newLayoutName = ""
+                    } label: {
+                        Text(s.t("Enregistrer", "Save"))
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 16)
+                            .frame(height: 44)
+                    }
+                    .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: s.accentColor, isPrimary: true, corner: 14, sharp: 4))
+                    .disabled(newLayoutName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, 10)
+
+                if s.savedHomeLayouts.isEmpty {
+                    Spacer()
+                    VStack(spacing: 10) {
+                        Image(systemName: "bookmark")
+                            .font(.system(size: 36, weight: .ultraLight))
+                            .foregroundStyle(s.accentColor)
+                        Text(s.t("Aucun écran d’accueil enregistré", "No saved Home layouts"))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                } else {
+                    ScrollView {
+                        LazyVStack(spacing: 10) {
+                            ForEach(s.savedHomeLayouts) { snap in
+                                HStack(spacing: 12) {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(snap.name)
+                                            .font(.subheadline.weight(.semibold))
+                                        Text(layoutDateText(snap.savedAt))
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Button {
+                                        s.loadHomeLayout(snap)
+                                        showLayoutsSheet = false
+                                    } label: {
+                                        Text(s.t("Charger", "Load"))
+                                            .font(.caption.weight(.semibold))
+                                            .padding(.horizontal, 12)
+                                            .frame(height: 32)
+                                    }
+                                    .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: s.accentColor, isPrimary: true, corner: 10, sharp: 3))
+
+                                    Button {
+                                        s.deleteHomeLayout(snap.id)
+                                    } label: {
+                                        Image(systemName: "trash")
+                                            .font(.caption)
+                                            .foregroundStyle(.red)
+                                            .frame(width: 32, height: 32)
+                                    }
+                                    .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: .red, corner: 10, sharp: 3))
+                                }
+                                .padding(14)
+                                .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 20, sharp: 5, glowIntensity: 0.7)
+                            }
+                        }
+                        .padding(.horizontal, 18)
+                        .padding(.bottom, 24)
+                    }
+                }
+            }
+            .background((s.isDark ? Color(hex: "07080c") : Color(hex: "f4f5f8")).ignoresSafeArea())
+            .navigationTitle(s.t("Écrans d’accueil enregistrés", "Saved Home layouts"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(s.t("Fermer", "Close")) { showLayoutsSheet = false }
+                        .foregroundStyle(s.accentColor)
+                }
+            }
+        }
+    }
+
+    // MARK: - Helpers mode édition
+    private func enterEditMode() {
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
+            isEditing = true
+        }
+    }
+
+    private func startWiggle() {
+        withAnimation(.easeInOut(duration: 0.14).repeatForever(autoreverses: true)) {
+            wigglePhase.toggle()
+        }
+    }
+
+    private func layoutDateText(_ d: Date) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: s.language == .fr ? "fr_FR" : "en_US")
+        f.dateStyle = .short
+        f.timeStyle = .short
+        return f.string(from: d)
+    }
+
+    // MARK: - Petits widgets Style 1 (Heure, Batterie, Minuteur)
+    private var widgetsStrip: some View {
+        HStack(spacing: 10) {
+            if s.showHomeClockWidget {
+                TimelineView(.everyMinute) { ctx in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label(s.t("Heure", "Time"), systemImage: "clock.fill")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(s.accentColor)
+                            .labelStyle(.titleAndIcon)
+                        Text(timeString(ctx.date))
+                            .font(.system(size: 20, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 20, sharp: 5, glowIntensity: 0.75)
+                }
+                .onTapGesture {
+                    withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
+                        s.openApp("clock")
+                    }
+                }
+            }
+
+            if s.showHomeBatteryWidget {
+                let level = currentBatteryPercent()
+                VStack(alignment: .leading, spacing: 4) {
+                    Label(s.t("Batterie", "Battery"), systemImage: level <= 20 ? "battery.25" : "battery.100")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(level <= 20 ? .red : s.accentColor)
+                        .labelStyle(.titleAndIcon)
+                    Text("\(level)%")
+                        .font(.system(size: 20, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 20, sharp: 5, glowIntensity: 0.75)
+            }
+
+            if s.showHomeTimerWidget {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label(s.t("Minuteur", "Timer"), systemImage: s.timerRunning ? "timer.circle.fill" : "timer")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(s.timerRunning ? s.accentColor : .secondary)
+                        .labelStyle(.titleAndIcon)
+                    Text(formatTimer(s.timerRemainingSeconds))
+                        .font(.system(size: 20, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 20, sharp: 5, glowIntensity: s.timerRunning ? 1.05 : 0.65)
+                .onTapGesture {
+                    withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
+                        s.openApp("clock")
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Barre de statut
     private var statusBar: some View {
         TimelineView(.everyMinute) { ctx in
             HStack(spacing: 8) {
@@ -125,6 +664,12 @@ struct HomeView: View {
         f.dateFormat = "HH:mm"
         return f.string(from: d)
     }
+
+    private func formatTimer(_ total: Int) -> String {
+        let m = total / 60
+        let sec = total % 60
+        return String(format: "%02d:%02d", m, sec)
+    }
 }
 
 struct XOSAppIconTile: View {
@@ -166,7 +711,7 @@ struct XOSAppIconTile: View {
                 Text(label)
                     .font(.system(size: 11, weight: .medium))
                     .lineLimit(1)
-                    .opacity(0.9)
+                    .opacity(0.92)
             }
         }
     }
@@ -183,23 +728,48 @@ struct XOSAppIconTile: View {
                     endPoint: .bottomTrailing
                 )
             )
+            .overlay(
+                rect.stroke(
+                    LinearGradient(
+                        colors: [Color.white.opacity(0.32), Color.clear],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1
+                )
+            )
         case .accent:
             rect.fill(accent.opacity(0.22))
-                .overlay(rect.stroke(accent.opacity(0.55), lineWidth: 1))
+                .overlay(rect.stroke(accent.opacity(0.65), lineWidth: 1.1))
         case .glass:
-            rect.fill(.ultraThinMaterial)
-                .overlay(rect.stroke(Color.primary.opacity(0.2), lineWidth: 1))
+            rect.fill(
+                LinearGradient(
+                    colors: [Color.black.opacity(0.42), Color.black.opacity(0.22)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+            .overlay(
+                rect.stroke(
+                    LinearGradient(
+                        colors: [Color.white.opacity(0.32), accent.opacity(0.6)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1.1
+                )
+            )
         case .minimal:
-            rect.fill(Color.primary.opacity(0.08))
-                .overlay(rect.stroke(Color.primary.opacity(0.14), lineWidth: 1))
+            rect.fill(Color.primary.opacity(0.1))
+                .overlay(rect.stroke(Color.primary.opacity(0.18), lineWidth: 1))
         }
     }
 
     private var iconForeground: Color {
         switch style {
-        case .color: return .white
+        case .color, .glass: return .white
         case .accent: return accent
-        case .glass, .minimal: return .primary
+        case .minimal: return .primary
         }
     }
 }

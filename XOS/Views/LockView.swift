@@ -63,6 +63,11 @@ struct LockView: View {
         )
         .animation(.spring(response: 0.4, dampingFraction: 0.86), value: showAuth)
         .animation(.spring(response: 0.36, dampingFraction: 0.88), value: showCameraOverlay)
+        .onChange(of: s.unlockRequestID) { _ in
+            if !showAuth && !showCameraOverlay {
+                attemptUnlock()
+            }
+        }
     }
 
     private var unlockProgress: CGFloat {
@@ -132,7 +137,7 @@ struct LockView: View {
                 shortcutButton(for: s.rightShortcut)
             }
             .padding(.horizontal, 34)
-            .padding(.bottom, 42)
+            .padding(.bottom, 62)
             .opacity(max(0.0, 1.0 - Double(p) * 1.5))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

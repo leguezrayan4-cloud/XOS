@@ -9,7 +9,7 @@ private let xNotePalette: [Color] = [
     Color(hex: "fb7185")
 ]
 
-/// Étape 8 de XOS : Application Notes
+/// Étape 8 de XOS : Application Notes (Style 1 : verre fumé asymétrique)
 /// - Recherche, filtre Toutes / Épinglées, dossiers personnalisables
 /// - Épingler en haut, couleur par note, bascule Liste / Grille
 struct NotesView: View {
@@ -102,19 +102,18 @@ struct NotesView: View {
                     Image(systemName: s.notesGridMode ? "list.bullet" : "square.grid.2x2")
                         .font(.system(size: 15, weight: .semibold))
                         .frame(width: 34, height: 34)
-                        .background(Color.primary.opacity(0.08), in: Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: s.accentColor, corner: 12, sharp: 4))
             }
             .padding(.horizontal, 18)
             .padding(.top, 14)
             .padding(.bottom, 12)
 
-            // Barre de recherche
+            // Barre de recherche (Style 1)
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
                     .font(.subheadline)
-                    .opacity(0.5)
+                    .opacity(0.55)
                 TextField(s.t("Rechercher…", "Search…"), text: $query)
                     .font(.subheadline)
                 if !query.isEmpty {
@@ -126,8 +125,8 @@ struct NotesView: View {
                 }
             }
             .padding(.horizontal, 14)
-            .frame(height: 40)
-            .background(Color.primary.opacity(0.08), in: Capsule())
+            .frame(height: 42)
+            .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 16, sharp: 4, glowIntensity: 0.6)
             .padding(.horizontal, 18)
             .padding(.bottom, 12)
 
@@ -153,10 +152,9 @@ struct NotesView: View {
                     } label: {
                         Image(systemName: "folder.badge.plus")
                             .font(.caption.weight(.semibold))
-                            .frame(width: 34, height: 32)
-                            .background(Color.primary.opacity(0.08), in: Capsule())
+                            .frame(width: 36, height: 32)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: s.accentColor, corner: 12, sharp: 4))
                 }
                 .padding(.horizontal, 18)
             }
@@ -168,11 +166,13 @@ struct NotesView: View {
                 VStack(spacing: 12) {
                     Image(systemName: "note.text")
                         .font(.system(size: 40, weight: .ultraLight))
-                        .opacity(0.4)
+                        .foregroundStyle(s.accentColor)
                     Text(s.t("Aucune note", "No notes"))
                         .font(.subheadline)
-                        .opacity(0.55)
+                        .opacity(0.65)
                 }
+                .padding(30)
+                .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 28, sharp: 6, glowIntensity: 0.7)
                 Spacer()
             } else {
                 ScrollView {
@@ -206,7 +206,7 @@ struct NotesView: View {
                 .scrollIndicators(.hidden)
             }
 
-            // Bouton nouvelle note en bas
+            // Bouton nouvelle note en bas (Style 1)
             HStack {
                 Spacer()
                 Button {
@@ -221,13 +221,10 @@ struct NotesView: View {
                         Text(s.t("Nouvelle note", "New note"))
                             .font(.subheadline.weight(.semibold))
                     }
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, 22)
                     .frame(height: 46)
-                    .background(s.accentColor, in: Capsule())
-                    .shadow(color: s.accentColor.opacity(0.35), radius: 12, y: 6)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: s.accentColor, isPrimary: true, corner: 18, sharp: 5))
                 Spacer()
             }
             .padding(.bottom, 26)
@@ -238,12 +235,10 @@ struct NotesView: View {
         Button(action: action) {
             Text(title)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(active ? .white : .primary)
                 .padding(.horizontal, 14)
                 .frame(height: 32)
-                .background(active ? s.accentColor : Color.primary.opacity(0.08), in: Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: s.accentColor, isPrimary: active, corner: 12, sharp: 4))
     }
 }
 
@@ -255,18 +250,11 @@ private struct NoteCard: View {
     let onTap: () -> Void
     let onPin: () -> Void
 
-    private var tintColor: Color {
+    private var cardAccent: Color {
         guard item.colorIndex > 0 && item.colorIndex < xNotePalette.count else {
-            return isDark ? Color.white.opacity(0.06) : Color.black.opacity(0.045)
+            return accent
         }
-        return xNotePalette[item.colorIndex].opacity(isDark ? 0.2 : 0.16)
-    }
-
-    private var borderColor: Color {
-        guard item.colorIndex > 0 && item.colorIndex < xNotePalette.count else {
-            return Color.primary.opacity(0.09)
-        }
-        return xNotePalette[item.colorIndex].opacity(0.45)
+        return xNotePalette[item.colorIndex]
     }
 
     var body: some View {
@@ -279,7 +267,7 @@ private struct NoteCard: View {
                 Button(action: onPin) {
                     Image(systemName: item.isPinned ? "pin.fill" : "pin")
                         .font(.caption)
-                        .foregroundStyle(item.isPinned ? accent : .primary.opacity(0.4))
+                        .foregroundStyle(item.isPinned ? cardAccent : .primary.opacity(0.4))
                 }
                 .buttonStyle(.plain)
             }
@@ -287,21 +275,20 @@ private struct NoteCard: View {
             if !item.body.isEmpty {
                 Text(item.body)
                     .font(.caption)
-                    .opacity(0.72)
+                    .opacity(0.75)
                     .lineLimit(isGrid ? 5 : 2)
             }
 
             if isGrid { Spacer(minLength: 4) }
 
             Text(item.folder)
-                .font(.caption2.weight(.medium))
-                .foregroundStyle(accent)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(cardAccent)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(minHeight: isGrid ? 148 : 0, alignment: .topLeading)
-        .background(tintColor, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(borderColor, lineWidth: 1))
+        .xosCard(isDark: isDark, accent: cardAccent, corner: 24, sharp: 5, glowIntensity: item.colorIndex > 0 ? 1.05 : 0.7)
         .contentShape(Rectangle())
         .onTapGesture(perform: onTap)
     }
@@ -312,6 +299,13 @@ private struct NoteEditorView: View {
     @Binding var note: XOSNoteItem
     let onClose: () -> Void
     let onDelete: () -> Void
+
+    private var editorAccent: Color {
+        guard note.colorIndex > 0 && note.colorIndex < xNotePalette.count else {
+            return s.accentColor
+        }
+        return xNotePalette[note.colorIndex]
+    }
 
     var body: some View {
         VStack(spacing: 12) {
@@ -336,20 +330,18 @@ private struct NoteEditorView: View {
                 } label: {
                     Image(systemName: note.isPinned ? "pin.fill" : "pin")
                         .font(.subheadline)
-                        .foregroundStyle(note.isPinned ? s.accentColor : .primary)
+                        .foregroundStyle(note.isPinned ? editorAccent : .primary)
                         .frame(width: 34, height: 34)
-                        .background(Color.primary.opacity(0.08), in: Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: editorAccent, corner: 12, sharp: 4))
 
                 Button(action: onDelete) {
                     Image(systemName: "trash")
                         .font(.subheadline)
                         .foregroundStyle(.red)
                         .frame(width: 34, height: 34)
-                        .background(Color.red.opacity(0.12), in: Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: .red, corner: 12, sharp: 4))
             }
             .padding(.horizontal, 18)
             .padding(.top, 14)
@@ -364,12 +356,10 @@ private struct NoteEditorView: View {
                         } label: {
                             Text(folder)
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(note.folder == folder ? .white : .primary)
                                 .padding(.horizontal, 12)
                                 .frame(height: 30)
-                                .background(note.folder == folder ? s.accentColor : Color.primary.opacity(0.08), in: Capsule())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: editorAccent, isPrimary: note.folder == folder, corner: 10, sharp: 3))
                     }
                 }
                 .padding(.horizontal, 18)
@@ -407,12 +397,7 @@ private struct NoteEditorView: View {
                 .scrollContentBackground(.hidden)
                 .font(.body)
                 .padding(14)
-                .background(
-                    note.colorIndex > 0 && note.colorIndex < xNotePalette.count
-                        ? xNotePalette[note.colorIndex].opacity(s.isDark ? 0.14 : 0.12)
-                        : Color.primary.opacity(0.05),
-                    in: RoundedRectangle(cornerRadius: 22, style: .continuous)
-                )
+                .xosCard(isDark: s.isDark, accent: editorAccent, corner: 26, sharp: 6, glowIntensity: 0.7)
                 .padding(.horizontal, 16)
                 .padding(.bottom, 18)
                 .onChange(of: note.body) { _ in s.persistNotes() }

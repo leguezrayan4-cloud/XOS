@@ -5,7 +5,7 @@ enum XOSPhotoFilterTab: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-/// Application Photos complète de XOS
+/// Application Photos complète de XOS (Style 1 : verre fumé asymétrique)
 /// - Recherche par légende / filtre
 /// - Filtres : Toutes / Favoris / Selfies
 /// - Grille personnalisable (2, 3 ou 4 colonnes)
@@ -62,26 +62,24 @@ struct PhotosView: View {
 
                     Spacer()
 
-                    // Changer le nombre de colonnes (personnalisation XOS)
                     Button {
                         columnsCount = columnsCount == 4 ? 2 : (columnsCount + 1)
                     } label: {
                         Image(systemName: "square.grid.\(columnsCount)x2")
-                            .font(.system(size: 16))
+                            .font(.system(size: 15))
                             .frame(width: 34, height: 34)
-                            .background(Color.primary.opacity(0.08), in: Circle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: s.accentColor, corner: 12, sharp: 4))
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 14)
                 .padding(.bottom, 12)
 
-                // Recherche
+                // Recherche (Style 1)
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
                         .font(.subheadline)
-                        .opacity(0.5)
+                        .opacity(0.55)
                     TextField(s.t("Rechercher…", "Search…"), text: $query)
                         .font(.subheadline)
                     if !query.isEmpty {
@@ -93,8 +91,8 @@ struct PhotosView: View {
                     }
                 }
                 .padding(.horizontal, 14)
-                .frame(height: 40)
-                .background(Color.primary.opacity(0.08), in: Capsule())
+                .frame(height: 42)
+                .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 16, sharp: 4, glowIntensity: 0.6)
                 .padding(.horizontal, 18)
                 .padding(.bottom, 12)
 
@@ -109,11 +107,9 @@ struct PhotosView: View {
                     } label: {
                         Image(systemName: "camera.fill")
                             .font(.subheadline)
-                            .foregroundStyle(.white)
-                            .frame(width: 34, height: 34)
-                            .background(s.accentColor, in: Circle())
+                            .frame(width: 36, height: 34)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: s.accentColor, isPrimary: true, corner: 12, sharp: 4))
                 }
                 .padding(.horizontal, 18)
                 .padding(.bottom, 14)
@@ -121,30 +117,30 @@ struct PhotosView: View {
                 // Grille
                 if filteredPhotos.isEmpty {
                     Spacer()
-                    VStack(spacing: 12) {
+                    VStack(spacing: 14) {
                         Image(systemName: "photo.on.rectangle.angled")
                             .font(.system(size: 42, weight: .ultraLight))
-                            .opacity(0.45)
+                            .foregroundStyle(s.accentColor)
                         Text(s.t("Aucune photo", "No photos"))
                             .font(.subheadline)
-                            .opacity(0.55)
+                            .opacity(0.65)
                         Button {
                             s.openApp("camera")
                         } label: {
                             Text(s.t("Prendre une photo", "Take a photo"))
                                 .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 20)
-                                .padding(.vertical, 10)
-                                .background(s.accentColor, in: Capsule())
+                                .padding(.horizontal, 22)
+                                .frame(height: 42)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: s.accentColor, isPrimary: true, corner: 16, sharp: 4))
                     }
+                    .padding(28)
+                    .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 28, sharp: 6, glowIntensity: 0.75)
                     Spacer()
                 } else {
-                    let cols = Array(repeating: GridItem(.flexible(), spacing: 6), count: columnsCount)
+                    let cols = Array(repeating: GridItem(.flexible(), spacing: 8), count: columnsCount)
                     ScrollView {
-                        LazyVGrid(columns: cols, spacing: 6) {
+                        LazyVGrid(columns: cols, spacing: 8) {
                             ForEach(filteredPhotos) { item in
                                 Button {
                                     selectedPhotoID = item.id
@@ -167,11 +163,15 @@ struct PhotosView: View {
                                                 .font(.caption2)
                                                 .foregroundStyle(.white)
                                                 .padding(6)
-                                                .background(Color.black.opacity(0.45), in: Circle())
+                                                .background(Color.black.opacity(0.55), in: XOSAsymmetricShape(corner: 10, sharp: 2))
                                                 .padding(6)
                                         }
                                     }
-                                    .clipShape(RoundedRectangle(cornerRadius: s.iconShape == .square ? 0 : 12, style: .continuous))
+                                    .clipShape(XOSAsymmetricShape(corner: s.iconShape == .square ? 6 : 16, sharp: 3))
+                                    .overlay(
+                                        XOSAsymmetricShape(corner: s.iconShape == .square ? 6 : 16, sharp: 3)
+                                            .stroke(s.accentColor.opacity(0.25), lineWidth: 0.8)
+                                    )
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -201,12 +201,10 @@ struct PhotosView: View {
         } label: {
             Text(title)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(selected ? .white : .primary)
                 .padding(.horizontal, 14)
                 .frame(height: 32)
-                .background(selected ? s.accentColor : Color.primary.opacity(0.08), in: Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: s.accentColor, isPrimary: selected, corner: 12, sharp: 4))
     }
 }
 
@@ -229,9 +227,8 @@ private struct PhotoDetailOverlay: View {
                             .font(.system(size: 16, weight: .bold))
                             .foregroundStyle(.white)
                             .frame(width: 40, height: 40)
-                            .background(Color.white.opacity(0.14), in: Circle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(XOSSmokedButtonStyle(isDark: true, accent: s.accentColor, corner: 14, sharp: 4))
 
                     Spacer()
 
@@ -242,9 +239,8 @@ private struct PhotoDetailOverlay: View {
                             .font(.system(size: 18))
                             .foregroundStyle(.white)
                             .frame(width: 40, height: 40)
-                            .background(Color.white.opacity(0.14), in: Circle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(XOSSmokedButtonStyle(isDark: true, accent: s.accentColor, corner: 14, sharp: 4))
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 14)
@@ -261,29 +257,45 @@ private struct PhotoDetailOverlay: View {
                 Spacer()
 
                 if showInfo {
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 8) {
                         Text(dateText(item.createdAt))
-                            .font(.caption)
-                            .foregroundStyle(.white.opacity(0.8))
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.white.opacity(0.85))
                         Text("\(item.isFrontCamera ? s.t("Caméra avant", "Front camera") : s.t("Caméra arrière", "Rear camera")) · \(item.filterName)\(item.flashUsed ? " · Flash" : "")")
                             .font(.caption2)
-                            .foregroundStyle(.white.opacity(0.6))
+                            .foregroundStyle(.white.opacity(0.65))
                         TextField(s.t("Ajouter une légende…", "Add a caption…"), text: $captionText)
                             .font(.subheadline)
                             .foregroundStyle(.white)
                             .padding(10)
-                            .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                            .background(Color.white.opacity(0.1), in: XOSAsymmetricShape(corner: 12, sharp: 3))
                             .onSubmit {
                                 s.updatePhotoCaption(item.id, caption: captionText)
                             }
                     }
-                    .padding(14)
-                    .background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 18))
+                    .padding(16)
+                    .xosCard(isDark: true, accent: s.accentColor, corner: 24, sharp: 5, glowIntensity: 0.85)
                     .padding(.horizontal, 18)
                     .padding(.bottom, 12)
                 }
 
-                HStack(spacing: 28) {
+                HStack(spacing: 22) {
+                    Button {
+                        s.setWallpaper(mode: .photo, photoID: item.id)
+                        s.showXOSNotification(
+                            title: s.t("Fond d’écran mis à jour", "Wallpaper updated"),
+                            message: s.t("Cette photo est appliquée à l’Accueil et au verrouillage.", "This photo is applied to Home and Lock screen."),
+                            symbol: "photo.fill",
+                            appID: "photos"
+                        )
+                    } label: {
+                        Image(systemName: "photo.on.rectangle")
+                            .font(.title3)
+                            .foregroundStyle(s.accentColor)
+                            .frame(width: 48, height: 48)
+                    }
+                    .buttonStyle(XOSSmokedButtonStyle(isDark: true, accent: s.accentColor, corner: 16, sharp: 4))
+
                     Button {
                         s.togglePhotoFavorite(item.id)
                     } label: {
@@ -291,9 +303,8 @@ private struct PhotoDetailOverlay: View {
                             .font(.title3)
                             .foregroundStyle(item.isFavorite ? .pink : .white)
                             .frame(width: 48, height: 48)
-                            .background(Color.white.opacity(0.14), in: Circle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(XOSSmokedButtonStyle(isDark: true, accent: item.isFavorite ? .pink : s.accentColor, corner: 16, sharp: 4))
 
                     Button {
                         s.updatePhotoCaption(item.id, caption: captionText)
@@ -304,9 +315,8 @@ private struct PhotoDetailOverlay: View {
                             .font(.title3)
                             .foregroundStyle(.red)
                             .frame(width: 48, height: 48)
-                            .background(Color.white.opacity(0.14), in: Circle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(XOSSmokedButtonStyle(isDark: true, accent: .red, corner: 16, sharp: 4))
                 }
                 .padding(.bottom, 34)
             }

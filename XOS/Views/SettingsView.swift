@@ -49,7 +49,9 @@ struct SettingsView: View {
                     VStack(spacing: 16) {
                         livePreviewCard
                         appearanceCard
+                        wallpaperCard
                         homeScreenCard
+                        widgetsCard
                         lockScreenCard
                         notificationsCard
                         panoramaCard
@@ -90,7 +92,7 @@ struct SettingsView: View {
                 columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4),
                 spacing: 12
             ) {
-                ForEach(xBaseApps) { app in
+                ForEach(s.orderedApps) { app in
                     XOSAppIconTile(
                         app: app,
                         label: s.appName(app),
@@ -174,6 +176,123 @@ struct SettingsView: View {
                 Spacer()
             }
             .padding(.top, 4)
+        }
+    }
+
+    // MARK: - Fond d'écran
+    private var wallpaperCard: some View {
+        settingsCard(title: s.t("Fond d’écran", "Wallpaper"), icon: "photo.fill") {
+            HStack(spacing: 8) {
+                pillOption(title: s.t("Défaut", "Default"), icon: nil, selected: s.wallpaperMode == .systemDefault) {
+                    s.setWallpaper(mode: .systemDefault)
+                }
+                pillOption(title: s.t("Dégradé", "Gradient"), icon: nil, selected: s.wallpaperMode == .gradient) {
+                    s.setWallpaper(mode: .gradient, gradientIndex: s.wallpaperGradientIndex)
+                }
+                pillOption(title: s.t("Photo", "Photo"), icon: nil, selected: s.wallpaperMode == .photo) {
+                    if let first = s.photos.first {
+                        s.setWallpaper(mode: .photo, photoID: s.wallpaperPhotoID ?? first.id)
+                    } else {
+                        s.openApp("camera")
+                    }
+                }
+            }
+
+            if s.wallpaperMode == .gradient {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                    ForEach(xWallpaperGradients) { g in
+                        let selected = s.wallpaperGradientIndex == g.id
+                        Button {
+                            s.setWallpaper(mode: .gradient, gradientIndex: g.id)
+                        } label: {
+                            VStack(spacing: 6) {
+                                LinearGradient(colors: g.colors, startPoint: .topLeading, endPoint: .bottomTrailing)
+                                    .frame(height: 52)
+                                    .clipShape(XOSAsymmetricShape(corner: 14, sharp: 3))
+                                    .overlay(
+                                        XOSAsymmetricShape(corner: 14, sharp: 3)
+                                            .stroke(selected ? s.accentColor : Color.primary.opacity(0.16), lineWidth: selected ? 2.2 : 1)
+                                    )
+                                Text(s.language == .fr ? g.nameFr : g.nameEn)
+                                    .font(.caption2.weight(.medium))
+                                    .lineLimit(1)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.top, 4)
+            } else if s.wallpaperMode == .photo {
+                if s.photos.isEmpty {
+                    Text(s.t("Prends une photo dans Caméra pour l’utiliser en fond d’écran.", "Take a photo in Camera to use it as wallpaper."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(s.photos.prefix(12)) { photo in
+                                let selected = s.wallpaperPhotoID == photo.id
+                                Button {
+                                    s.setWallpaper(mode: .photo, photoID: photo.id)
+                                } label: {
+                                    if let img = s.loadPhotoImage(photo.filename) {
+                                        Image(uiImage: img)
+                                            .resizable()
+                                            .scaledToFill()
+                                            .frame(width: 60, height: 82)
+                                            .clipShape(XOSAsymmetricShape(corner: 14, sharp: 3))
+                                            .overlay(
+                                                XOSAsymmetricShape(corner: 14, sharp: 3)
+                                                    .stroke(selected ? s.accentColor : Color.primary.opacity(0.18), lineWidth: selected ? 2.4 : 1)
+                                            )
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Widgets de l'Accueil
+    private var widgetsCard: some View {
+        settingsCard(title: s.t("Widgets de l’Accueil", "Home widgets"), icon: "rectangle.grid.1x2.fill") {
+            VStack(spacing: 12) {
+                Toggle(s.t("Widget Heure", "Clock widget"), isOn: Binding(
+                    get: { s.showHomeClockWidget },
+                    set: { s.setHomeWidgets(clock: $0) }
+                ))
+                .tint(s.accentColor)
+
+                Toggle(s.t("Widget Batterie", "Battery widget"), isOn: Binding(
+                    get: { s.showHomeBatteryWidget },
+                    set: { s.setHomeWidgets(battery: $0) }
+                ))
+                .tint(s.accentColor)
+
+                Toggle(s.t("Widget Minuteur", "Timer widget"), isOn: Binding(
+                    get: { s.showHomeTimerWidget },
+                    set: { s.setHomeWidgets(timer: $0) }
+                ))
+                .tint(s.accentColor)
+
+                Divider().opacity(0.2)
+
+                Button {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                        s.resetAppOrder()
+                    }
+                } label: {
+                    Label(s.t("Réinitialiser l’ordre des icônes", "Reset icon order"), systemImage: "arrow.counterclockwise")
+                        .font(.caption.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 38)
+                }
+                .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: s.accentColor, corner: 14, sharp: 4))
+            }
         }
     }
 

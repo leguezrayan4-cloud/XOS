@@ -9,7 +9,11 @@ struct RootView: View {
 
     var body: some View {
         ZStack {
-            bgColor.ignoresSafeArea()
+            if !s.setupDone || !s.isUnlocked || s.openAppID == nil {
+                XOSWallpaperBackground()
+            } else {
+                bgColor.ignoresSafeArea()
+            }
 
             if !s.setupDone {
                 SetupView()
@@ -43,6 +47,15 @@ struct RootView: View {
                             .transition(.move(edge: .trailing).combined(with: .opacity))
                     } else if s.openAppID == "xai" {
                         XAIView()
+                            .transition(.move(edge: .trailing).combined(with: .opacity))
+                    } else if s.openAppID == "weather" {
+                        WeatherView()
+                            .transition(.move(edge: .trailing).combined(with: .opacity))
+                    } else if s.openAppID == "browser" {
+                        BrowserView()
+                            .transition(.move(edge: .trailing).combined(with: .opacity))
+                    } else if s.openAppID == "xstore" {
+                        XStoreView()
                             .transition(.move(edge: .trailing).combined(with: .opacity))
                     } else if let appID = s.openAppID, let app = xBaseApps.first(where: { $0.id == appID }) {
                         // Vue temporaire d'application en attendant les étapes suivantes
@@ -171,9 +184,9 @@ struct RootView: View {
                     Spacer()
                     HStack {
                         Spacer()
-                        XCornerTrigger(isInteractive: s.isUnlocked)
-                            .padding(.trailing, 14)
-                            .padding(.bottom, 14)
+                        XCornerTrigger(isInteractive: true)
+                            .padding(.trailing, 10)
+                            .padding(.bottom, 8)
                     }
                 }
                 .zIndex(55)

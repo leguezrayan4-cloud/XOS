@@ -7,7 +7,6 @@ import SwiftUI
 struct ControlCenterView: View {
     @EnvironmentObject var s: XOSState
     @State private var isEditing = false
-    @State private var closeDragY: CGFloat = 0
 
     private let cols = [
         GridItem(.flexible(), spacing: 10),
@@ -174,31 +173,7 @@ struct ControlCenterView: View {
             .padding(.bottom, 16)
             .frame(maxWidth: .infinity)
             .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 36, sharp: 6, glowIntensity: 0.9)
-            .offset(y: min(0, closeDragY))
-            .scaleEffect(1.0 - min(0.06, max(0, -closeDragY) / 1600), anchor: .top)
-            .opacity(max(0.3, 1.0 - max(0, -closeDragY) / 360))
-            .gesture(
-                DragGesture(minimumDistance: 10)
-                    .onChanged { v in
-                        if v.translation.height < 0 && abs(v.translation.height) > abs(v.translation.width) * 0.75 {
-                            closeDragY = v.translation.height
-                        }
-                    }
-                    .onEnded { v in
-                        let dy = v.translation.height
-                        let pred = v.predictedEndTranslation.height
-                        if dy < -90 || (dy < -30 && pred < -220) {
-                            withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
-                                closeDragY = 0
-                                s.showCC = false
-                            }
-                        } else {
-                            withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
-                                closeDragY = 0
-                            }
-                        }
-                    }
-            )
+
             .ignoresSafeArea(edges: .top)
         }
     }
