@@ -13,6 +13,9 @@ struct RootView: View {
             } else if !s.isUnlocked {
                 LockView()
                     .transition(.opacity)
+            } else if s.openAppID == "settings" {
+                SettingsView()
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
             } else if let appID = s.openAppID, let app = xBaseApps.first(where: { $0.id == appID }) {
                 // Vue temporaire d'application en attendant l'étape suivante (application par application)
                 VStack(spacing: 18) {
@@ -41,14 +44,10 @@ struct RootView: View {
                         .font(.system(size: 28, weight: .light))
 
                     if app.id == "system" {
-                        HStack(spacing: 12) {
-                            Button(s.t("Verrouiller", "Lock")) { s.lock() }
-                                .buttonStyle(.borderedProminent)
-                                .tint(s.accentColor)
-                            Button(s.t("Démarrage", "Setup")) { s.resetSetup() }
-                                .buttonStyle(.bordered)
-                        }
-                        .padding(.top, 8)
+                        Button(s.t("Verrouiller", "Lock")) { s.lock() }
+                            .buttonStyle(.borderedProminent)
+                            .tint(s.accentColor)
+                            .padding(.top, 8)
                     }
 
                     Spacer()
