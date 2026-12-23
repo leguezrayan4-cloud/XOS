@@ -1,0 +1,51 @@
+name: Build XOS (iOS)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Installer XcodeGen
+        run: brew install xcodegen
+
+      - name: Générer le projet Xcode
+        run: xcodegen generate
+
+      - name: Choisir Xcode
+        run: sudo xcode-select -s /Applications/Xcode_15.4.app
+
+      - name: Compiler pour simulateur (vérification)
+        run: |
+          xcodebuild build \
+            -project XOS.xcodeproj \
+            -scheme XOS \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Archiver pour appareil (sans signature)
+        run: |
+          xcodebuild archive \
+            -project XOS.xcodeproj \
+            -scheme XOS \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/XOS.xcarchive \
+            CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO
+
+      - name: Préparer l'IPA non signé
+        run: |
+          mkdir -p build/Payload
+          cp -R build/XOS.xcarchive/Products/Applications/XOS.app build/Payload/
+          cd build && zip -r XOS-unsigned.ipa Payload
+
+      - name: Publier le résultat
+        uses: actions/upload-artifact@v4
+        with:
+          name: XOS-unsigned-ipa
+          path: build/XOS-unsigned.ipa
