@@ -180,12 +180,27 @@ struct ControlCenterView: View {
                 UnevenRoundedRectangle(bottomLeadingRadius: 34, bottomTrailingRadius: 34)
                     .stroke(Color.primary.opacity(0.14), lineWidth: 1)
             )
+            .offset(y: min(0, closeDragY))
+            .scaleEffect(1.0 - min(0.06, max(0, -closeDragY) / 1600), anchor: .top)
+            .opacity(max(0.3, 1.0 - max(0, -closeDragY) / 360))
             .gesture(
-                DragGesture(minimumDistance: 20)
+                DragGesture(minimumDistance: 10)
+                    .onChanged { v in
+                        if v.translation.height < 0 && abs(v.translation.height) > abs(v.translation.width) * 0.75 {
+                            closeDragY = v.translation.height
+                        }
+                    }
                     .onEnded { v in
-                        if v.translation.height < -45 && abs(v.translation.height) > abs(v.translation.width) {
-                            withAnimation(.spring(response: 0.36, dampingFraction: 0.88)) {
+                        let dy = v.translation.height
+                        let pred = v.predictedEndTranslation.height
+                        if dy < -90 || (dy < -30 && pred < -220) {
+                            withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
+                                closeDragY = 0
                                 s.showCC = false
+                            }
+                        } else {
+                            withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
+                                closeDragY = 0
                             }
                         }
                     }

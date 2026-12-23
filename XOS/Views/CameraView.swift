@@ -40,9 +40,11 @@ struct CameraView: View {
                     Image(systemName: "camera.fill")
                         .font(.system(size: 42, weight: .light))
                         .foregroundStyle(.white.opacity(0.6))
-                    Text(s.t("Accès caméra requis", "Camera access required"))
+                    Text(model.errorMessage ?? s.t("Accès caméra requis", "Camera access required"))
                         .font(.headline)
                         .foregroundStyle(.white)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 28)
                     if let url = URL(string: UIApplication.openSettingsURLString) {
                         Button {
                             UIApplication.shared.open(url)
@@ -229,9 +231,11 @@ struct CameraView: View {
         }
     }
 
+    private static let sharedCIContext = CIContext()
+
     private func applyFilter(_ filter: XOSCameraFilter, to image: UIImage) -> UIImage {
         guard filter != .normal, let ciInput = CIImage(image: image) else { return image }
-        let context = CIContext()
+        let context = Self.sharedCIContext
         var output: CIImage = ciInput
 
         switch filter {
@@ -305,6 +309,7 @@ final class XOSCameraModel: NSObject, ObservableObject, AVCapturePhotoCaptureDel
     @Published var authorized = false
     @Published var checkedPermission = false
     @Published var isFront = false
+    @Published var errorMessage: String? = nil
 
     private let output = AVCapturePhotoOutput()
     private let queue = DispatchQueue(label: "xos.camera.session")
@@ -312,31 +317,63 @@ final class XOSCameraModel: NSObject, ObservableObject, AVCapturePhotoCaptureDel
     private var pendingCapture: ((UIImage?) -> Void)? = nil
 
     func checkPermissionAndStart() {
+        // Sécurité anti-crash TCC : ne jamais appeler AVFoundation sans NSCameraUsageDescription
+        guard let desc = Bundle.main.object(forInfoDictionaryKey: "NSCameraUsageDescription") as? String,
+              !desc.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            DispatchQueue.main.async {
+                self.authorized = false
+                self.checkedPermission = true
+                self.errorMessage = "Clé NSCameraUsageDescription manquante. Recompile la dernière version de XOS."
+            }
+            return
+        }
+
+        // Vérifier qu'une caméra physique existe sur l'appareil
+        guard cameraDevice(front: false) != nil || cameraDevice(front: true) != nil else {
+            DispatchQueue.main.async {
+                self.authorized = false
+                self.checkedPermission = true
+                self.errorMessage = "Aucune caméra détectée sur cet appareil."
+            }
+            return
+        }
+
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized:
-            authorized = true
-            checkedPermission = true
+            DispatchQueue.main.async {
+                self.errorMessage = nil
+                self.authorized = true
+                self.checkedPermission = true
+            }
             configureAndStart()
         case .notDetermined:
-            AVCaptureDevice.requestAccess(for: .video) { granted in
+            AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
                 DispatchQueue.main.async {
+                    guard let self else { return }
                     self.authorized = granted
                     self.checkedPermission = true
+                    self.errorMessage = granted ? nil : "Accès caméra refusé."
                     if granted { self.configureAndStart() }
                 }
             }
         default:
-            authorized = false
-            checkedPermission = true
+            DispatchQueue.main.async {
+                self.authorized = false
+                self.checkedPermission = true
+                self.errorMessage = "Accès caméra désactivé dans les réglages iOS."
+            }
         }
     }
 
     private func configureAndStart() {
-        queue.async {
+        queue.async { [weak self] in
+            guard let self else { return }
             if !self.configured {
                 self.session.beginConfiguration()
-                self.session.sessionPreset = .photo
-                if let device = self.cameraDevice(front: self.isFront),
+                if self.session.canSetSessionPreset(.photo) {
+                    self.session.sessionPreset = .photo
+                }
+                if let device = self.cameraDevice(front: self.isFront) ?? self.cameraDevice(front: !self.isFront),
                    let input = try? AVCaptureDeviceInput(device: device),
                    self.session.canAddInput(input) {
                     self.session.addInput(input)
@@ -347,14 +384,15 @@ final class XOSCameraModel: NSObject, ObservableObject, AVCapturePhotoCaptureDel
                 self.session.commitConfiguration()
                 self.configured = true
             }
-            if !self.session.isRunning {
+            if !self.session.inputs.isEmpty && !self.session.isRunning {
                 self.session.startRunning()
             }
         }
     }
 
     func stop() {
-        queue.async {
+        queue.async { [weak self] in
+            guard let self else { return }
             if self.session.isRunning {
                 self.session.stopRunning()
             }
@@ -362,9 +400,10 @@ final class XOSCameraModel: NSObject, ObservableObject, AVCapturePhotoCaptureDel
     }
 
     func flipCamera() {
-        isFront.toggle()
-        let wantFront = isFront
-        queue.async {
+        let wantFront = !isFront
+        DispatchQueue.main.async { self.isFront = wantFront }
+        queue.async { [weak self] in
+            guard let self, self.configured else { return }
             self.session.beginConfiguration()
             for input in self.session.inputs {
                 self.session.removeInput(input)
@@ -383,22 +422,37 @@ final class XOSCameraModel: NSObject, ObservableObject, AVCapturePhotoCaptureDel
     }
 
     func capturePhoto(flash: Bool, completion: @escaping (UIImage?) -> Void) {
-        pendingCapture = completion
-        let settings = AVCapturePhotoSettings()
-        if let input = session.inputs.first as? AVCaptureDeviceInput, input.device.hasFlash {
-            settings.flashMode = flash ? .on : .off
-        }
-        queue.async {
+        queue.async { [weak self] in
+            guard let self,
+                  self.configured,
+                  self.session.isRunning,
+                  let conn = self.output.connection(with: .video),
+                  conn.isEnabled,
+                  conn.isActive else {
+                DispatchQueue.main.async { completion(nil) }
+                return
+            }
+
+            let settings = AVCapturePhotoSettings()
+            let desired: AVCaptureDevice.FlashMode = flash ? .on : .off
+            if self.output.supportedFlashModes.contains(desired) {
+                settings.flashMode = desired
+            } else if self.output.supportedFlashModes.contains(.off) {
+                settings.flashMode = .off
+            }
+
+            self.pendingCapture = completion
             self.output.capturePhoto(with: settings, delegate: self)
         }
     }
 
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
-        defer { pendingCapture = nil }
+        let cb = pendingCapture
+        pendingCapture = nil
         guard error == nil, let data = photo.fileDataRepresentation(), let img = UIImage(data: data) else {
-            pendingCapture?(nil)
+            DispatchQueue.main.async { cb?(nil) }
             return
         }
-        pendingCapture?(img)
+        DispatchQueue.main.async { cb?(img) }
     }
 }

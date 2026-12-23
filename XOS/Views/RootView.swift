@@ -2,6 +2,10 @@ import SwiftUI
 
 struct RootView: View {
     @EnvironmentObject var s: XOSState
+    @State private var topDragKind: TopDragKind? = nil
+    @State private var topDragProgress: CGFloat = 0
+
+    private enum TopDragKind { case nc, cc }
 
     var body: some View {
         ZStack {
@@ -96,34 +100,59 @@ struct RootView: View {
                         .transition(.scale(scale: 0.7).combined(with: .opacity))
                     }
 
-                    // Centre de notifications (glisser depuis le haut gauche/centre)
-                    if s.showNC {
+                    // Centre de notifications (suivi continu du doigt + validation au relâchement)
+                    if s.showNC || (topDragKind == .nc && topDragProgress > 0.01) {
+                        let p: CGFloat = s.showNC ? 1.0 : topDragProgress
                         NotificationCenterView()
-                            .transition(.move(edge: .top).combined(with: .opacity))
+                            .scaleEffect(0.92 + 0.08 * p, anchor: .top)
+                            .offset(y: (1.0 - p) * -44)
+                            .opacity(Double(p))
+                            .allowsHitTesting(s.showNC)
+                            .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .top)))
                             .zIndex(38)
                     }
 
-                    // Centre de contrôle (glisser depuis le haut droit)
-                    if s.showCC {
+                    // Centre de contrôle (suivi continu du doigt + validation au relâchement)
+                    if s.showCC || (topDragKind == .cc && topDragProgress > 0.01) {
+                        let p: CGFloat = s.showCC ? 1.0 : topDragProgress
                         ControlCenterView()
-                            .transition(.move(edge: .top).combined(with: .opacity))
+                            .scaleEffect(0.92 + 0.08 * p, anchor: .topTrailing)
+                            .offset(y: (1.0 - p) * -44)
+                            .opacity(Double(p))
+                            .allowsHitTesting(s.showCC)
+                            .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .topTrailing)))
                             .zIndex(40)
                     }
                 }
+                .scaleEffect(1.0 - (s.showCC || s.showNC ? 0.04 : Double(topDragProgress) * 0.04))
                 .simultaneousGesture(
-                    DragGesture(minimumDistance: 20)
-                        .onEnded { v in
+                    DragGesture(minimumDistance: 10)
+                        .onChanged { v in
+                            guard !s.showCC && !s.showNC else { return }
+                            guard v.startLocation.y < 110 else { return }
                             let dy = v.translation.height
                             let dx = v.translation.width
-                            let screenW = UIScreen.main.bounds.width
-                            if !s.showCC && !s.showNC && v.startLocation.y < 90 && dy > 65 && abs(dy) > abs(dx) {
-                                withAnimation(.spring(response: 0.38, dampingFraction: 0.88)) {
-                                    if v.startLocation.x > screenW * 0.55 {
-                                        s.showCC = true
-                                    } else {
-                                        s.showNC = true
-                                    }
+                            guard dy > 0 && abs(dy) > abs(dx) * 0.7 else {
+                                topDragProgress = 0
+                                return
+                            }
+                            if topDragKind == nil {
+                                let screenW = UIScreen.main.bounds.width
+                                topDragKind = v.startLocation.x > screenW * 0.55 ? .cc : .nc
+                            }
+                            topDragProgress = min(1.0, max(0.0, dy / 220.0))
+                        }
+                        .onEnded { v in
+                            guard let kind = topDragKind else { return }
+                            let dy = v.translation.height
+                            let pred = v.predictedEndTranslation.height
+                            let commit = (topDragProgress > 0.34) || (dy > 35 && pred > 210)
+                            withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
+                                if commit {
+                                    if kind == .cc { s.showCC = true } else { s.showNC = true }
                                 }
+                                topDragKind = nil
+                                topDragProgress = 0
                             }
                         }
                 )

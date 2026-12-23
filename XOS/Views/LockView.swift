@@ -11,6 +11,7 @@ struct LockView: View {
     @State private var passwordInput = ""
     @State private var authError: String? = nil
     @State private var showCameraOverlay = false
+    @State private var unlockDragY: CGFloat = 0
 
     var body: some View {
         ZStack {
@@ -30,10 +31,33 @@ struct LockView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
         .gesture(
-            DragGesture(minimumDistance: 20)
+            DragGesture(minimumDistance: 10)
+                .onChanged { v in
+                    guard !showAuth && !showCameraOverlay else { return }
+                    let dy = v.translation.height
+                    let dx = v.translation.width
+                    if dy < 0 && abs(dy) > abs(dx) * 0.7 {
+                        unlockDragY = dy
+                    } else if dy >= 0 {
+                        unlockDragY = 0
+                    }
+                }
                 .onEnded { v in
-                    if !showAuth && !showCameraOverlay && v.translation.height < -60 && abs(v.translation.height) > abs(v.translation.width) {
-                        attemptUnlock()
+                    guard !showAuth && !showCameraOverlay else {
+                        unlockDragY = 0
+                        return
+                    }
+                    let dy = v.translation.height
+                    let pred = v.predictedEndTranslation.height
+                    if dy < -125 || (dy < -40 && pred < -260) {
+                        withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                            unlockDragY = 0
+                            attemptUnlock()
+                        }
+                    } else {
+                        withAnimation(.spring(response: 0.42, dampingFraction: 0.78)) {
+                            unlockDragY = 0
+                        }
                     }
                 }
         )
@@ -41,9 +65,14 @@ struct LockView: View {
         .animation(.spring(response: 0.36, dampingFraction: 0.88), value: showCameraOverlay)
     }
 
-    // MARK: - Écran verrouillé
+    private var unlockProgress: CGFloat {
+        min(1.0, max(0.0, -unlockDragY / 240.0))
+    }
+
+    // MARK: - Écran verrouillé (XOS Parallax Lift continu)
     private var lockedContent: some View {
-        VStack(spacing: 0) {
+        let p = unlockProgress
+        return VStack(spacing: 0) {
             TimelineView(.everyMinute) { ctx in
                 VStack(spacing: 8) {
                     HStack(alignment: .center, spacing: 18) {
@@ -68,6 +97,9 @@ struct LockView: View {
                 }
             }
             .padding(.top, 92)
+            .offset(y: unlockDragY * 0.52)
+            .scaleEffect(1.0 - p * 0.08)
+            .opacity(1.0 - Double(p) * 0.62)
 
             if !s.notifications.isEmpty {
                 ScrollView(showsIndicators: false) {
@@ -77,9 +109,21 @@ struct LockView: View {
                         .padding(.bottom, 12)
                 }
                 .frame(maxHeight: 310)
+                .offset(y: unlockDragY * 0.30)
+                .opacity(1.0 - Double(p) * 0.72)
             }
 
             Spacer()
+
+            // Indicateur lumineux discret de progression XOS (visible uniquement pendant le glissement)
+            if p > 0.03 {
+                Capsule()
+                    .fill(s.accentColor)
+                    .frame(width: 44 + p * 84, height: 4)
+                    .shadow(color: s.accentColor.opacity(0.65), radius: 8)
+                    .opacity(Double(min(1.0, p * 1.4)))
+                    .padding(.bottom, 12)
+            }
 
             // Raccourcis bas (personnalisables : lampe, caméra ou rien)
             HStack {
@@ -89,8 +133,21 @@ struct LockView: View {
             }
             .padding(.horizontal, 34)
             .padding(.bottom, 42)
+            .opacity(max(0.0, 1.0 - Double(p) * 1.5))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(
+            RadialGradient(
+                colors: [
+                    s.accentColor.opacity(Double(p) * 0.22),
+                    Color.clear
+                ],
+                center: .bottom,
+                startRadius: 20,
+                endRadius: 420
+            )
+            .ignoresSafeArea()
+        )
     }
 
     @ViewBuilder
