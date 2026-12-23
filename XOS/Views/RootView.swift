@@ -10,28 +10,48 @@ struct RootView: View {
             if !s.setupDone {
                 SetupView()
                     .transition(.opacity)
+            } else if !s.isUnlocked {
+                LockView()
+                    .transition(.opacity)
             } else {
-                // Placeholder épuré en attendant l'étape 2 (Écran de verrouillage)
-                VStack(spacing: 24) {
+                // Placeholder épuré en attendant l'étape 3 (Écran d'accueil)
+                VStack(spacing: 18) {
                     Spacer()
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 52, weight: .light))
+                    Image(systemName: "lock.open.fill")
+                        .font(.system(size: 46, weight: .light))
                         .foregroundStyle(s.accentColor)
-                    Text(s.t("XOS est prêt", "XOS is ready"))
+                    Text(s.t("Déverrouillé", "Unlocked"))
                         .font(.system(size: 26, weight: .light))
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.35)) {
-                            s.resetSetup()
+
+                    HStack(spacing: 12) {
+                        Button {
+                            withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) {
+                                s.lock()
+                            }
+                        } label: {
+                            Text(s.t("Verrouiller", "Lock"))
+                                .font(.subheadline.weight(.medium))
+                                .padding(.horizontal, 22)
+                                .padding(.vertical, 12)
+                                .background(s.accentColor, in: Capsule())
+                                .foregroundStyle(.white)
                         }
-                    } label: {
-                        Text(s.t("Rejouer le démarrage", "Replay setup"))
-                            .font(.subheadline.weight(.medium))
-                            .padding(.horizontal, 22)
-                            .padding(.vertical, 12)
-                            .background(s.accentColor.opacity(0.16), in: Capsule())
-                            .foregroundStyle(s.accentColor)
+                        .buttonStyle(.plain)
+
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.35)) {
+                                s.resetSetup()
+                            }
+                        } label: {
+                            Text(s.t("Démarrage", "Setup"))
+                                .font(.subheadline.weight(.medium))
+                                .padding(.horizontal, 22)
+                                .padding(.vertical, 12)
+                                .background(s.accentColor.opacity(0.16), in: Capsule())
+                                .foregroundStyle(s.accentColor)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                     Spacer()
                 }
                 .padding()
@@ -39,6 +59,7 @@ struct RootView: View {
             }
         }
         .animation(.spring(response: 0.42, dampingFraction: 0.86), value: s.setupDone)
+        .animation(.spring(response: 0.42, dampingFraction: 0.86), value: s.isUnlocked)
         .animation(.easeInOut(duration: 0.28), value: s.isDark)
     }
 
