@@ -116,120 +116,127 @@ struct XOSNotificationStackList: View {
         let groups = s.groupedNotifications()
         VStack(spacing: 12) {
             ForEach(groups, id: \.appID) { group in
-                let isExpanded = expandedApps.contains(group.appID)
-                let app = xBaseApps.first(where: { $0.id == group.appID })
-                let appLabel = app.map { s.appName($0) } ?? s.t("Système", "System")
-
-                if group.items.count == 1 || !isExpanded {
-                    ZStack(alignment: .top) {
-                        if group.items.count > 1 {
-                            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                                .fill(.ultraThinMaterial)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                                        .stroke(cardStroke, lineWidth: 1)
-                                )
-                                .frame(height: 68)
-                                .padding(.horizontal, 10)
-                                .offset(y: 12)
-                                .opacity(0.65)
-                        }
-
-                        if group.items.count > 2 {
-                            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                                .fill(.ultraThinMaterial)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                                        .stroke(cardStroke, lineWidth: 1)
-                                )
-                                .frame(height: 64)
-                                .padding(.horizontal, 20)
-                                .offset(y: 22)
-                                .opacity(0.4)
-                        }
-
-                        if let topItem = group.items.first {
-                            notificationCard(
-                                topItem,
-                                appLabel: appLabel,
-                                stackCount: group.items.count > 1 ? group.items.count : nil,
-                                onTap: {
-                                    if group.items.count > 1 {
-                                        withAnimation(.spring(response: 0.36, dampingFraction: 0.84)) {
-                                            expandedApps.insert(group.appID)
-                                        }
-                                    } else {
-                                        handleOpen(topItem)
-                                    }
-                                },
-                                onClear: {
-                                    withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
-                                        if group.items.count > 1 {
-                                            s.clearNotifications(for: group.appID)
-                                        } else {
-                                            s.removeNotification(topItem.id)
-                                        }
-                                    }
-                                }
-                            )
-                        }
-                    }
-                    .padding(.bottom, group.items.count > 2 ? 18 : (group.items.count > 1 ? 10 : 0))
-                } else {
-                    VStack(spacing: 8) {
-                        HStack {
-                            Text(appLabel)
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            Button {
-                                withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
-                                    expandedApps.remove(group.appID)
-                                }
-                            } label: {
-                                Label(s.t("Réduire", "Collapse"), systemImage: "chevron.up")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.primary)
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 5)
-                                    .background(.ultraThinMaterial, in: Capsule())
-                            }
-                            .buttonStyle(.plain)
-
-                            Button {
-                                withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
-                                    s.clearNotifications(for: group.appID)
-                                    expandedApps.remove(group.appID)
-                                }
-                            } label: {
-                                Image(systemName: "xmark")
-                                    .font(.caption2.weight(.bold))
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 24, height: 24)
-                                    .background(.ultraThinMaterial, in: Circle())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        .padding(.horizontal, 4)
-
-                        ForEach(group.items) { item in
-                            notificationCard(
-                                item,
-                                appLabel: appLabel,
-                                stackCount: nil,
-                                onTap: { handleOpen(item) },
-                                onClear: {
-                                    withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) {
-                                        s.removeNotification(item.id)
-                                    }
-                                }
-                            )
-                        }
-                    }
-                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
-                }
+                groupView(appID: group.appID, items: group.items)
             }
         }
+    }
+
+    @ViewBuilder
+    private func groupView(appID: String, items: [XOSNotification]) -> some View {
+        let isExpanded = expandedApps.contains(appID)
+        let app = xBaseApps.first(where: { $0.id == appID })
+        let appLabel = app.map { s.appName($0) } ?? s.t("Système", "System")
+
+        if items.count <= 1 || !isExpanded {
+            collapsedStack(appID: appID, items: items, appLabel: appLabel)
+        } else {
+            expandedStack(appID: appID, items: items, appLabel: appLabel)
+        }
+    }
+
+    private func backLayer(height: CGFloat, inset: CGFloat, offsetY: CGFloat, opacity: Double) -> some View {
+        RoundedRectangle(cornerRadius: 22, style: .continuous)
+            .fill(.ultraThinMaterial)
+            .overlay(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .stroke(cardStroke, lineWidth: 1)
+            )
+            .frame(height: height)
+            .padding(.horizontal, inset)
+            .offset(y: offsetY)
+            .opacity(opacity)
+    }
+
+    private func collapsedStack(appID: String, items: [XOSNotification], appLabel: String) -> some View {
+        let bottomPad: CGFloat = items.count > 2 ? 18 : (items.count > 1 ? 10 : 0)
+        return ZStack(alignment: .top) {
+            if items.count > 1 {
+                backLayer(height: 68, inset: 10, offsetY: 12, opacity: 0.65)
+            }
+            if items.count > 2 {
+                backLayer(height: 64, inset: 20, offsetY: 22, opacity: 0.4)
+            }
+            if let topItem = items.first {
+                notificationCard(
+                    topItem,
+                    appLabel: appLabel,
+                    stackCount: items.count > 1 ? items.count : nil,
+                    onTap: {
+                        if items.count > 1 {
+                            withAnimation(.spring(response: 0.36, dampingFraction: 0.84)) {
+                                _ = expandedApps.insert(appID)
+                            }
+                        } else {
+                            handleOpen(topItem)
+                        }
+                    },
+                    onClear: {
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+                            if items.count > 1 {
+                                s.clearNotifications(for: appID)
+                            } else {
+                                s.removeNotification(topItem.id)
+                            }
+                        }
+                    }
+                )
+            }
+        }
+        .padding(.bottom, bottomPad)
+    }
+
+    private func expandedStack(appID: String, items: [XOSNotification], appLabel: String) -> some View {
+        VStack(spacing: 8) {
+            HStack {
+                Text(appLabel)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button {
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
+                        _ = expandedApps.remove(appID)
+                    }
+                } label: {
+                    Label(s.t("Réduire", "Collapse"), systemImage: "chevron.up")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(.ultraThinMaterial, in: Capsule())
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
+                        s.clearNotifications(for: appID)
+                        _ = expandedApps.remove(appID)
+                    }
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 24, height: 24)
+                        .background(.ultraThinMaterial, in: Circle())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 4)
+
+            ForEach(items) { item in
+                notificationCard(
+                    item,
+                    appLabel: appLabel,
+                    stackCount: nil,
+                    onTap: { handleOpen(item) },
+                    onClear: {
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) {
+                            s.removeNotification(item.id)
+                        }
+                    }
+                )
+            }
+        }
+        .transition(.opacity.combined(with: .scale(scale: 0.96)))
     }
 
     private func notificationCard(
