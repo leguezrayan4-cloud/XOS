@@ -1,7 +1,7 @@
 import SwiftUI
 import Combine
 
-enum XOSScreen: Equatable { case setup, lock, home, pano, app }
+enum XOSScreen: Equatable { case setup, lock, home, pano, browser, app }
 
 struct XApp: Identifiable, Hashable {
     let id: String
@@ -129,6 +129,19 @@ final class XOSState: ObservableObject {
     func openPano() {
         guard !recent.isEmpty else { return }
         screen = .pano
+    }
+
+    func openBrowser() {
+        showCC = false
+        screen = .browser
+    }
+
+    func closeBrowser() {
+        if let id = openAppID, recent.contains(id) {
+            screen = .app
+        } else {
+            screen = .home
+        }
     }
 
     func closeCard(_ id: String) {
