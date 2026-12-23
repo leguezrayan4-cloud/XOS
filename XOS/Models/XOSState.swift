@@ -69,7 +69,9 @@ let xBaseApps: [XOSAppItem] = [
     XOSAppItem(id: "camera",   nameFr: "Caméra",   nameEn: "Camera",   symbol: "camera.fill",               c1: "38bdf8", c2: "2563eb"),
     XOSAppItem(id: "photos",   nameFr: "Photos",   nameEn: "Photos",   symbol: "photo.on.rectangle.angled", c1: "ec4899", c2: "f97316"),
     XOSAppItem(id: "system",   nameFr: "Système",  nameEn: "System",   symbol: "cpu.fill",                  c1: "8b5cf6", c2: "6366f1"),
-    XOSAppItem(id: "clock",    nameFr: "Horloge",  nameEn: "Clock",    symbol: "clock.fill",                c1: "0ea5e9", c2: "0284c7")
+    XOSAppItem(id: "clock",      nameFr: "Horloge",       nameEn: "Clock",      symbol: "clock.fill",          c1: "0ea5e9", c2: "0284c7"),
+    XOSAppItem(id: "calculator", nameFr: "Calculatrice",  nameEn: "Calculator", symbol: "function",            c1: "f97316", c2: "ea580c"),
+    XOSAppItem(id: "xai",        nameFr: "X-AI",          nameEn: "X-AI",       symbol: "sparkles",            c1: "06b6d4", c2: "6366f1")
 ]
 
 struct XOSAccent: Identifiable {
@@ -122,11 +124,30 @@ struct XOSAlarm: Identifiable, Codable, Equatable {
     var repeatDays: [Int] = [] // 1 = Lun ... 7 = Dim
 }
 
-struct XOSBanner: Identifiable, Equatable {
+struct XOSNotification: Identifiable, Codable, Equatable {
     var id: UUID = UUID()
+    var appID: String
     var title: String
     var message: String
     var symbol: String
+    var createdAt: Date = Date()
+    var isRead: Bool = false
+}
+
+struct XOSBanner: Identifiable, Equatable {
+    var id: UUID = UUID()
+    var notificationID: UUID? = nil
+    var appID: String = "system"
+    var title: String
+    var message: String
+    var symbol: String
+}
+
+struct XOSCalcHistoryItem: Identifiable, Codable, Equatable {
+    var id: UUID = UUID()
+    var expression: String
+    var result: String
+    var createdAt: Date = Date()
 }
 
 final class XOSState: ObservableObject {
@@ -185,8 +206,16 @@ final class XOSState: ObservableObject {
     private var stopwatchBaseElapsed: TimeInterval = 0
     private var lastAlarmTriggerKey: String = ""
 
-    // Bannière de notification XOS (hook léger — système complet à l'étape 11)
+    // Système complet de notifications XOS
+    @Published var notifications: [XOSNotification] = []
+    @Published var showNC: Bool = false
     @Published var activeBanner: XOSBanner? = nil
+    @Published var notifBannersEnabled: Bool = true
+    @Published var notifBadgesEnabled: Bool = true
+    @Published var notifHapticsEnabled: Bool = true
+
+    // Calculatrice XOS (historique local)
+    @Published var calcHistory: [XOSCalcHistoryItem] = []
     private var bannerDismissWork: DispatchWorkItem?
 
     var accentColor: Color {
@@ -246,6 +275,17 @@ final class XOSState: ObservableObject {
            let al = try? JSONDecoder().decode([XOSAlarm].self, from: alData) {
             alarms = al
         }
+        if let nfData = d.data(forKey: "xos_notifications"),
+           let nf = try? JSONDecoder().decode([XOSNotification].self, from: nfData) {
+            notifications = nf
+        }
+        notifBannersEnabled = d.object(forKey: "xos_notif_banners") as? Bool ?? true
+        notifBadgesEnabled = d.object(forKey: "xos_notif_badges") as? Bool ?? true
+        notifHapticsEnabled = d.object(forKey: "xos_notif_haptics") as? Bool ?? true
+        if let chData = d.data(forKey: "xos_calc_history"),
+           let ch = try? JSONDecoder().decode([XOSCalcHistoryItem].self, from: chData) {
+            calcHistory = ch
+        }
         startClockEngine()
     }
 
@@ -279,6 +319,7 @@ final class XOSState: ObservableObject {
 
     func lock() {
         showCC = false
+        showNC = false
         showPano = false
         openAppID = nil
         isUnlocked = false
@@ -291,7 +332,9 @@ final class XOSState: ObservableObject {
             recentApps = Array(recentApps.prefix(8))
         }
         showPano = false
+        showNC = false
         openAppID = id
+        markAppNotificationsRead(id)
     }
 
     func goHome() {
@@ -515,22 +558,55 @@ final class XOSState: ObservableObject {
         UserDefaults.standard.set(volume, forKey: "xos_volume")
     }
 
-    // MARK: - Notifications XOS légères (bannière + vibrations)
-    func showXOSNotification(title: String, message: String, symbol: String = "bell.fill", haptic: Bool = true) {
-        bannerDismissWork?.cancel()
-        if haptic {
+    // MARK: - Système complet de notifications XOS
+    func persistNotifications() {
+        if let data = try? JSONEncoder().encode(notifications) {
+            UserDefaults.standard.set(data, forKey: "xos_notifications")
+        }
+    }
+
+    func badgeCount(for appID: String) -> Int {
+        guard notifBadgesEnabled else { return 0 }
+        return notifications.filter { $0.appID == appID && !$0.isRead }.count
+    }
+
+    func groupedNotifications() -> [(appID: String, items: [XOSNotification])] {
+        var order: [String] = []
+        var dict: [String: [XOSNotification]] = [:]
+        for n in notifications {
+            if dict[n.appID] == nil {
+                order.append(n.appID)
+                dict[n.appID] = []
+            }
+            dict[n.appID]?.append(n)
+        }
+        return order.map { ($0, dict[$0] ?? []) }
+    }
+
+    func showXOSNotification(title: String, message: String, symbol: String = "bell.fill", appID: String = "system", haptic: Bool = true) {
+        let item = XOSNotification(appID: appID, title: title, message: message, symbol: symbol, createdAt: Date(), isRead: false)
+        notifications.insert(item, at: 0)
+        if notifications.count > 50 {
+            notifications = Array(notifications.prefix(50))
+        }
+        persistNotifications()
+
+        if haptic && notifHapticsEnabled {
             let gen = UINotificationFeedbackGenerator()
             gen.prepare()
             gen.notificationOccurred(.warning)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.32) {
                 UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             }
         }
-        withAnimation(.spring(response: 0.42, dampingFraction: 0.82)) {
-            activeBanner = XOSBanner(title: title, message: message, symbol: symbol)
+
+        guard notifBannersEnabled else { return }
+        bannerDismissWork?.cancel()
+        withAnimation(.spring(response: 0.42, dampingFraction: 0.8)) {
+            activeBanner = XOSBanner(notificationID: item.id, appID: appID, title: title, message: message, symbol: symbol)
         }
         let work = DispatchWorkItem { [weak self] in
             withAnimation(.spring(response: 0.35, dampingFraction: 0.9)) {
@@ -538,7 +614,7 @@ final class XOSState: ObservableObject {
             }
         }
         bannerDismissWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5.0, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5.2, execute: work)
     }
 
     func dismissXOSNotification() {
@@ -546,6 +622,55 @@ final class XOSState: ObservableObject {
         withAnimation(.spring(response: 0.32, dampingFraction: 0.9)) {
             activeBanner = nil
         }
+    }
+
+    func removeNotification(_ id: UUID) {
+        notifications.removeAll { $0.id == id }
+        persistNotifications()
+    }
+
+    func clearNotifications(for appID: String) {
+        notifications.removeAll { $0.appID == appID }
+        persistNotifications()
+    }
+
+    func clearAllNotifications() {
+        notifications.removeAll()
+        persistNotifications()
+    }
+
+    func markAppNotificationsRead(_ appID: String) {
+        var changed = false
+        for i in notifications.indices where notifications[i].appID == appID && !notifications[i].isRead {
+            notifications[i].isRead = true
+            changed = true
+        }
+        if changed { persistNotifications() }
+    }
+
+    func setNotifBanners(_ enabled: Bool) {
+        notifBannersEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: "xos_notif_banners")
+        if !enabled { dismissXOSNotification() }
+    }
+
+    func setNotifBadges(_ enabled: Bool) {
+        notifBadgesEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: "xos_notif_badges")
+    }
+
+    func setNotifHaptics(_ enabled: Bool) {
+        notifHapticsEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: "xos_notif_haptics")
+    }
+
+    func markAllNotificationsRead() {
+        var changed = false
+        for i in notifications.indices where !notifications[i].isRead {
+            notifications[i].isRead = true
+            changed = true
+        }
+        if changed { persistNotifications() }
     }
 
     // MARK: - Horloge XOS (Monde, Alarmes, Chrono, Minuteur)
@@ -563,7 +688,8 @@ final class XOSState: ObservableObject {
                     self.showXOSNotification(
                         title: self.t("Minuteur terminé", "Timer finished"),
                         message: self.t("Le compte à rebours est arrivé à 00:00.", "The countdown reached 00:00."),
-                        symbol: "timer"
+                        symbol: "timer",
+                        appID: "clock"
                     )
                 }
             }
@@ -589,7 +715,7 @@ final class XOSState: ObservableObject {
                 lastAlarmTriggerKey = minuteKey
                 let formatted = String(format: "%02d:%02d", al.hour, al.minute)
                 let label = al.label.isEmpty ? t("Alarme", "Alarm") : al.label
-                showXOSNotification(title: label, message: formatted, symbol: "alarm.fill")
+                showXOSNotification(title: label, message: formatted, symbol: "alarm.fill", appID: "clock")
                 if al.repeatDays.isEmpty {
                     alarms[i].isEnabled = false
                     changed = true
@@ -703,6 +829,23 @@ final class XOSState: ObservableObject {
         stopwatchElapsed = 0
         stopwatchBaseElapsed = 0
         stopwatchLaps.removeAll()
+    }
+
+    // MARK: - Calculatrice (historique local)
+    func addCalcHistory(expression: String, result: String) {
+        let item = XOSCalcHistoryItem(expression: expression, result: result, createdAt: Date())
+        calcHistory.insert(item, at: 0)
+        if calcHistory.count > 40 {
+            calcHistory = Array(calcHistory.prefix(40))
+        }
+        if let data = try? JSONEncoder().encode(calcHistory) {
+            UserDefaults.standard.set(data, forKey: "xos_calc_history")
+        }
+    }
+
+    func clearCalcHistory() {
+        calcHistory.removeAll()
+        UserDefaults.standard.removeObject(forKey: "xos_calc_history")
     }
 }
 
