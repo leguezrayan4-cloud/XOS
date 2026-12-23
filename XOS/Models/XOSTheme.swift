@@ -159,6 +159,49 @@ struct XOSSmokedButtonStyle: ButtonStyle {
     }
 }
 
+/// Fond d'écran dynamique XOS (Défaut, Dégradé, ou Photo locale)
+struct XOSWallpaperBackground: View {
+    @EnvironmentObject var s: XOSState
+
+    var body: some View {
+        ZStack {
+            if s.wallpaperMode == .photo,
+               let id = s.wallpaperPhotoID,
+               let photo = s.photos.first(where: { $0.id == id }),
+               let img = s.loadPhotoImage(photo.filename) {
+                GeometryReader { geo in
+                    Image(uiImage: img)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .clipped()
+                }
+                .overlay(
+                    Color.black.opacity(s.isDark ? 0.28 : 0.14)
+                )
+            } else if s.wallpaperMode == .gradient {
+                let g = xWallpaperGradients[max(0, min(s.wallpaperGradientIndex, xWallpaperGradients.count - 1))]
+                LinearGradient(
+                    colors: g.colors,
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                .overlay(
+                    RadialGradient(
+                        colors: [s.accentColor.opacity(0.18), Color.clear],
+                        center: .bottomTrailing,
+                        startRadius: 20,
+                        endRadius: 420
+                    )
+                )
+            } else {
+                s.isDark ? Color(hex: "07080c") : Color(hex: "f4f5f8")
+            }
+        }
+        .ignoresSafeArea()
+    }
+}
+
 extension View {
     func xosCard(
         isDark: Bool,

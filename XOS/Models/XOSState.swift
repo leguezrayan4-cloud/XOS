@@ -86,8 +86,68 @@ let xBaseApps: [XOSAppItem] = [
     XOSAppItem(id: "system",   nameFr: "Système",  nameEn: "System",   symbol: "cpu.fill",                  c1: "8b5cf6", c2: "6366f1"),
     XOSAppItem(id: "clock",      nameFr: "Horloge",       nameEn: "Clock",      symbol: "clock.fill",          c1: "0ea5e9", c2: "0284c7"),
     XOSAppItem(id: "calculator", nameFr: "Calculatrice",  nameEn: "Calculator", symbol: "function",            c1: "f97316", c2: "ea580c"),
-    XOSAppItem(id: "xai",        nameFr: "X-AI",          nameEn: "X-AI",       symbol: "sparkles",            c1: "06b6d4", c2: "6366f1")
+    XOSAppItem(id: "xai",        nameFr: "X-AI",          nameEn: "X-AI",       symbol: "sparkles",            c1: "06b6d4", c2: "6366f1"),
+    XOSAppItem(id: "weather",    nameFr: "Météo",         nameEn: "Weather",    symbol: "cloud.sun.fill",      c1: "38bdf8", c2: "0369a1"),
+    XOSAppItem(id: "browser",    nameFr: "Navigateur",    nameEn: "Browser",    symbol: "safari.fill",         c1: "0ea5e9", c2: "2563eb"),
+    XOSAppItem(id: "xstore",     nameFr: "X Store",       nameEn: "X Store",    symbol: "bag.fill",            c1: "2563eb", c2: "06b6d4")
 ]
+
+enum XOSWallpaperMode: String, CaseIterable, Identifiable {
+    case systemDefault = "default"
+    case gradient = "gradient"
+    case photo = "photo"
+    var id: String { rawValue }
+}
+
+struct XOSWallpaperGradient: Identifiable {
+    let id: Int
+    let nameFr: String
+    let nameEn: String
+    let hexes: [String]
+    var colors: [Color] { hexes.map { Color(hex: $0) } }
+}
+
+let xWallpaperGradients: [XOSWallpaperGradient] = [
+    XOSWallpaperGradient(id: 0, nameFr: "Obsidienne", nameEn: "Obsidian", hexes: ["0b1020", "1b2440", "080b12"]),
+    XOSWallpaperGradient(id: 1, nameFr: "Atlantique", nameEn: "Atlantic", hexes: ["0c4a6e", "0284c7", "0f172a"]),
+    XOSWallpaperGradient(id: 2, nameFr: "Aurore", nameEn: "Aurora", hexes: ["064e3b", "0d9488", "0f172a"]),
+    XOSWallpaperGradient(id: 3, nameFr: "Crépuscule", nameEn: "Dusk", hexes: ["312e81", "6d28d9", "0f172a"]),
+    XOSWallpaperGradient(id: 4, nameFr: "Ambre", nameEn: "Amber", hexes: ["7c2d12", "b45309", "111827"]),
+    XOSWallpaperGradient(id: 5, nameFr: "Bordeaux", nameEn: "Crimson", hexes: ["4c0519", "9f1239", "09090b"])
+]
+
+struct XOSBookmark: Identifiable, Codable, Equatable {
+    var id: UUID = UUID()
+    var title: String
+    var urlString: String
+}
+
+struct XOSStoreApp: Identifiable, Codable, Equatable {
+    var id: String
+    var name: String
+    var categoryFr: String
+    var categoryEn: String
+    var descriptionFr: String
+    var descriptionEn: String
+    var symbol: String
+    var c1: String
+    var c2: String
+    var sizeMB: Double
+    var currentVersion: String
+    var latestVersion: String
+    var releaseNotesFr: String
+    var releaseNotesEn: String
+    var isInstalled: Bool = false
+
+    var hasUpdate: Bool { isInstalled && currentVersion != latestVersion }
+}
+
+struct XOSHomeLayoutSnapshot: Identifiable, Codable, Equatable {
+    var id: UUID = UUID()
+    var name: String
+    var slots: [String?]
+    var savedAt: Date = Date()
+}
 
 struct XOSAccent: Identifiable {
     let id: Int
@@ -168,6 +228,7 @@ struct XOSCalcHistoryItem: Identifiable, Codable, Equatable {
 final class XOSState: ObservableObject {
     @Published var setupDone: Bool
     @Published var isUnlocked: Bool = false
+    @Published var unlockRequestID: Int = 0
     @Published var openAppID: String? = nil
     @Published var recentApps: [String] = []
     @Published var showPano: Bool = false
@@ -204,6 +265,31 @@ final class XOSState: ObservableObject {
     @Published var gridColumns: Int
     @Published var gridRows: Int
     @Published var showAppLabels: Bool
+    @Published var appOrder: [String] = xBaseApps.map(\.id)
+    @Published var homeSlots: [String?] = xBaseApps.map { Optional($0.id) }
+    @Published var savedHomeLayouts: [XOSHomeLayoutSnapshot] = []
+    @Published var homeLayoutUndoStack: [[String?]] = []
+    @Published var homeLayoutRedoStack: [[String?]] = []
+    @Published var showHomeClockWidget: Bool = true
+    @Published var showHomeBatteryWidget: Bool = true
+    @Published var showHomeTimerWidget: Bool = true
+
+    // Fond d'écran XOS (Défaut, Dégradé, Photo)
+    @Published var wallpaperMode: XOSWallpaperMode = .systemDefault
+    @Published var wallpaperGradientIndex: Int = 0
+    @Published var wallpaperPhotoID: UUID? = nil
+
+    // Météo XOS (ville sélectionnée)
+    @Published var weatherCity: String = "Essaouira"
+    @Published var weatherLat: Double = 31.5085
+    @Published var weatherLon: Double = -9.7595
+
+    // Navigateur XOS (favoris locaux)
+    @Published var browserBookmarks: [XOSBookmark] = []
+
+    // X Store (catalogue local de démonstration — prêt pour futur serveur)
+    @Published var storeApps: [XOSStoreApp] = []
+    @Published var storeLastChecked: Date? = nil
 
     // Photos XOS (galerie locale)
     @Published var photos: [XOSPhotoItem] = []
@@ -260,6 +346,53 @@ final class XOSState: ObservableObject {
         gridColumns = savedCols > 0 ? savedCols : 4
         gridRows = savedRows > 0 ? savedRows : 4
         showAppLabels = d.object(forKey: "xos_show_labels") as? Bool ?? true
+        let defaultOrder = xBaseApps.map(\.id)
+        if let savedOrder = d.stringArray(forKey: "xos_app_order") {
+            let valid = savedOrder.filter { defaultOrder.contains($0) }
+            let missing = defaultOrder.filter { !valid.contains($0) }
+            appOrder = valid + missing
+        } else {
+            appOrder = defaultOrder
+        }
+        if let slotsData = d.data(forKey: "xos_home_slots"),
+           let decodedSlots = try? JSONDecoder().decode([String?].self, from: slotsData) {
+            homeSlots = XOSState.normalizeSlots(decodedSlots)
+        } else {
+            homeSlots = appOrder.map { Optional($0) }
+        }
+        if let layoutsData = d.data(forKey: "xos_saved_home_layouts"),
+           let decodedLayouts = try? JSONDecoder().decode([XOSHomeLayoutSnapshot].self, from: layoutsData) {
+            savedHomeLayouts = decodedLayouts
+        }
+        showHomeClockWidget = d.object(forKey: "xos_widget_clock") as? Bool ?? true
+        showHomeBatteryWidget = d.object(forKey: "xos_widget_battery") as? Bool ?? true
+        showHomeTimerWidget = d.object(forKey: "xos_widget_timer") as? Bool ?? true
+
+        wallpaperMode = XOSWallpaperMode(rawValue: d.string(forKey: "xos_wallpaper_mode") ?? "default") ?? .systemDefault
+        wallpaperGradientIndex = max(0, min(d.integer(forKey: "xos_wallpaper_grad"), xWallpaperGradients.count - 1))
+        if let rawPhotoID = d.string(forKey: "xos_wallpaper_photo_id") {
+            wallpaperPhotoID = UUID(uuidString: rawPhotoID)
+        }
+
+        if let savedCity = d.string(forKey: "xos_weather_city"), !savedCity.isEmpty {
+            weatherCity = savedCity
+        }
+        if let savedLat = d.object(forKey: "xos_weather_lat") as? Double,
+           let savedLon = d.object(forKey: "xos_weather_lon") as? Double {
+            weatherLat = savedLat
+            weatherLon = savedLon
+        }
+
+        if let bmData = d.data(forKey: "xos_browser_bookmarks"),
+           let bm = try? JSONDecoder().decode([XOSBookmark].self, from: bmData) {
+            browserBookmarks = bm
+        }
+        if let stData = d.data(forKey: "xos_store_apps"),
+           let st = try? JSONDecoder().decode([XOSStoreApp].self, from: stData), !st.isEmpty {
+            storeApps = st
+        } else {
+            storeApps = XOSState.defaultStoreCatalog()
+        }
         panoramaOrientation = XOSPanoramaOrientation(rawValue: d.string(forKey: "xos_pano_orientation") ?? "vertical") ?? .vertical
         panoramaReleaseMode = XOSPanoramaReleaseMode(rawValue: d.string(forKey: "xos_pano_release") ?? "immediate") ?? .immediate
         panoramaRevealEnabled = d.object(forKey: "xos_pano_reveal_enabled") as? Bool ?? true
@@ -338,6 +471,10 @@ final class XOSState: ObservableObject {
     func checkSecret(_ input: String) -> Bool {
         guard lockType != .none else { return true }
         return UserDefaults.standard.string(forKey: "xos_lock_secret") == input
+    }
+
+    func requestUnlock() {
+        unlockRequestID += 1
     }
 
     func unlock() {
@@ -550,8 +687,12 @@ final class XOSState: ObservableObject {
         let file = photos[idx].filename
         let url = photosDirectory.appendingPathComponent(file)
         try? FileManager.default.removeItem(at: url)
+        let deletedID = photos[idx].id
         photos.remove(at: idx)
         persistPhotosMeta()
+        if wallpaperPhotoID == deletedID {
+            setWallpaper(mode: .systemDefault, photoID: nil)
+        }
     }
 
     // MARK: - Stockage local des notes XOS
@@ -905,6 +1046,396 @@ final class XOSState: ObservableObject {
     func clearCalcHistory() {
         calcHistory.removeAll()
         UserDefaults.standard.removeObject(forKey: "xos_calc_history")
+    }
+
+    // MARK: - Ordre des icônes & Widgets de l'Accueil
+    var orderedApps: [XOSAppItem] {
+        let lookup = Dictionary(uniqueKeysWithValues: xBaseApps.map { ($0.id, $0) })
+        let ordered = appOrder.compactMap { lookup[$0] }
+        let missing = xBaseApps.filter { !appOrder.contains($0.id) }
+        return ordered + missing
+    }
+
+    func moveApp(id: String, offset: Int) {
+        var current = orderedApps.map(\.id)
+        guard let idx = current.firstIndex(of: id) else { return }
+        let target = idx + offset
+        guard target >= 0 && target < current.count else { return }
+        current.swapAt(idx, target)
+        appOrder = current
+        UserDefaults.standard.set(current, forKey: "xos_app_order")
+    }
+
+    func resetAppOrder() {
+        pushHomeUndoSnapshot()
+        appOrder = xBaseApps.map(\.id)
+        homeSlots = appOrder.map { Optional($0) }
+        UserDefaults.standard.set(appOrder, forKey: "xos_app_order")
+        persistHomeSlots()
+    }
+
+    // MARK: - Grille libre avec trous, décalage intelligent, historique & sauvegardes
+    private static func normalizeSlots(_ raw: [String?]) -> [String?] {
+        let validIDs = Set(xBaseApps.map(\.id))
+        var seen = Set<String>()
+        var result: [String?] = raw.map { entry in
+            guard let id = entry, validIDs.contains(id), !seen.contains(id) else {
+                return nil
+            }
+            seen.insert(id)
+            return id
+        }
+        for app in xBaseApps where !seen.contains(app.id) {
+            if let hole = result.firstIndex(where: { $0 == nil }) {
+                result[hole] = app.id
+            } else {
+                result.append(app.id)
+            }
+            seen.insert(app.id)
+        }
+        return result
+    }
+
+    private func persistHomeSlots() {
+        // Trim trailing nils beyond minimum needed
+        var trimmed = homeSlots
+        while let last = trimmed.last, last == nil, trimmed.count > xBaseApps.count {
+            trimmed.removeLast()
+        }
+        if let data = try? JSONEncoder().encode(trimmed) {
+            UserDefaults.standard.set(data, forKey: "xos_home_slots")
+        }
+        appOrder = homeSlots.compactMap { $0 }
+        UserDefaults.standard.set(appOrder, forKey: "xos_app_order")
+    }
+
+    private func persistSavedHomeLayouts() {
+        if let data = try? JSONEncoder().encode(savedHomeLayouts) {
+            UserDefaults.standard.set(data, forKey: "xos_saved_home_layouts")
+        }
+    }
+
+    private func pushHomeUndoSnapshot() {
+        homeLayoutUndoStack.append(homeSlots)
+        if homeLayoutUndoStack.count > 30 {
+            homeLayoutUndoStack.removeFirst()
+        }
+        homeLayoutRedoStack.removeAll()
+    }
+
+    var canUndoHomeLayout: Bool { !homeLayoutUndoStack.isEmpty }
+    var canRedoHomeLayout: Bool { !homeLayoutRedoStack.isEmpty }
+
+    func moveHomeApp(fromSlot: Int, toSlot: Int) {
+        guard fromSlot != toSlot, fromSlot >= 0, toSlot >= 0 else { return }
+        guard fromSlot < homeSlots.count, let movingID = homeSlots[fromSlot] else { return }
+
+        pushHomeUndoSnapshot()
+
+        var slots = homeSlots
+        while slots.count <= toSlot {
+            slots.append(nil)
+        }
+
+        // Libère la case d'origine (les trous sont conservés)
+        slots[fromSlot] = nil
+
+        if slots[toSlot] == nil {
+            // Case vide -> pose directement
+            slots[toSlot] = movingID
+        } else {
+            // Case occupée -> décale vers la case libre la plus proche dans la direction du déplacement
+            let preferLeft = toSlot > fromSlot
+            let firstDir = preferLeft ? -1 : 1
+            let secondDir = -firstDir
+
+            func findHole(from start: Int, step: Int) -> Int? {
+                var idx = start + step
+                while idx >= 0 && idx < slots.count {
+                    if slots[idx] == nil { return idx }
+                    idx += step
+                }
+                return nil
+            }
+
+            if let hole = findHole(from: toSlot, step: firstDir) {
+                if hole < toSlot {
+                    for i in hole..<toSlot {
+                        slots[i] = slots[i + 1]
+                    }
+                } else {
+                    for i in stride(from: hole, through: toSlot + 1, by: -1) {
+                        slots[i] = slots[i - 1]
+                    }
+                }
+                slots[toSlot] = movingID
+            } else if let hole = findHole(from: toSlot, step: secondDir) {
+                if hole < toSlot {
+                    for i in hole..<toSlot {
+                        slots[i] = slots[i + 1]
+                    }
+                } else {
+                    for i in stride(from: hole, through: toSlot + 1, by: -1) {
+                        slots[i] = slots[i - 1]
+                    }
+                }
+                slots[toSlot] = movingID
+            } else {
+                // Aucun trou existant -> ajoute à la fin
+                slots.append(nil)
+                for i in stride(from: slots.count - 1, through: toSlot + 1, by: -1) {
+                    slots[i] = slots[i - 1]
+                }
+                slots[toSlot] = movingID
+            }
+        }
+
+        homeSlots = XOSState.normalizeSlots(slots)
+        persistHomeSlots()
+    }
+
+    func undoHomeLayout() {
+        guard let prev = homeLayoutUndoStack.popLast() else { return }
+        homeLayoutRedoStack.append(homeSlots)
+        homeSlots = XOSState.normalizeSlots(prev)
+        persistHomeSlots()
+    }
+
+    func redoHomeLayout() {
+        guard let next = homeLayoutRedoStack.popLast() else { return }
+        homeLayoutUndoStack.append(homeSlots)
+        homeSlots = XOSState.normalizeSlots(next)
+        persistHomeSlots()
+    }
+
+    func saveHomeLayout(name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let snap = XOSHomeLayoutSnapshot(name: trimmed, slots: homeSlots, savedAt: Date())
+        savedHomeLayouts.insert(snap, at: 0)
+        persistSavedHomeLayouts()
+    }
+
+    func loadHomeLayout(_ snapshot: XOSHomeLayoutSnapshot) {
+        pushHomeUndoSnapshot()
+        homeSlots = XOSState.normalizeSlots(snapshot.slots)
+        persistHomeSlots()
+    }
+
+    func deleteHomeLayout(_ id: UUID) {
+        savedHomeLayouts.removeAll { $0.id == id }
+        persistSavedHomeLayouts()
+    }
+
+    func setHomeWidgets(clock: Bool? = nil, battery: Bool? = nil, timer: Bool? = nil) {
+        let d = UserDefaults.standard
+        if let clock { showHomeClockWidget = clock; d.set(clock, forKey: "xos_widget_clock") }
+        if let battery { showHomeBatteryWidget = battery; d.set(battery, forKey: "xos_widget_battery") }
+        if let timer { showHomeTimerWidget = timer; d.set(timer, forKey: "xos_widget_timer") }
+    }
+
+    // MARK: - Fond d'écran XOS
+    func setWallpaper(mode: XOSWallpaperMode, gradientIndex: Int? = nil, photoID: UUID? = nil) {
+        let d = UserDefaults.standard
+        wallpaperMode = mode
+        d.set(mode.rawValue, forKey: "xos_wallpaper_mode")
+        if let gradientIndex {
+            let clamped = max(0, min(gradientIndex, xWallpaperGradients.count - 1))
+            wallpaperGradientIndex = clamped
+            d.set(clamped, forKey: "xos_wallpaper_grad")
+        }
+        if let photoID {
+            wallpaperPhotoID = photoID
+            d.set(photoID.uuidString, forKey: "xos_wallpaper_photo_id")
+        } else if mode != .photo {
+            wallpaperPhotoID = nil
+            d.removeObject(forKey: "xos_wallpaper_photo_id")
+        }
+    }
+
+    // MARK: - Météo XOS
+    func setWeatherLocation(city: String, lat: Double, lon: Double) {
+        weatherCity = city
+        weatherLat = lat
+        weatherLon = lon
+        let d = UserDefaults.standard
+        d.set(city, forKey: "xos_weather_city")
+        d.set(lat, forKey: "xos_weather_lat")
+        d.set(lon, forKey: "xos_weather_lon")
+    }
+
+    // MARK: - Favoris du navigateur XOS
+    func persistBookmarks() {
+        if let data = try? JSONEncoder().encode(browserBookmarks) {
+            UserDefaults.standard.set(data, forKey: "xos_browser_bookmarks")
+        }
+    }
+
+    func isBookmarked(_ urlString: String) -> Bool {
+        browserBookmarks.contains { $0.urlString == urlString }
+    }
+
+    func toggleBookmark(title: String, urlString: String) {
+        if let idx = browserBookmarks.firstIndex(where: { $0.urlString == urlString }) {
+            browserBookmarks.remove(at: idx)
+        } else {
+            let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+            browserBookmarks.insert(XOSBookmark(title: cleanTitle.isEmpty ? urlString : cleanTitle, urlString: urlString), at: 0)
+        }
+        persistBookmarks()
+    }
+
+    func removeBookmark(_ id: UUID) {
+        browserBookmarks.removeAll { $0.id == id }
+        persistBookmarks()
+    }
+
+    // MARK: - X Store (catalogue local de démonstration)
+    static func defaultStoreCatalog() -> [XOSStoreApp] {
+        [
+            XOSStoreApp(
+                id: "store_music",
+                name: "X Music",
+                categoryFr: "Musique",
+                categoryEn: "Music",
+                descriptionFr: "Lecteur audio minimaliste avec listes de lecture locales.",
+                descriptionEn: "Minimal audio player with local playlists.",
+                symbol: "music.note",
+                c1: "ec4899", c2: "8b5cf6",
+                sizeMB: 18.4,
+                currentVersion: "1.0", latestVersion: "1.2",
+                releaseNotesFr: "Égaliseur amélioré et lecture en arrière-plan plus fluide.",
+                releaseNotesEn: "Improved equalizer and smoother background playback.",
+                isInstalled: true
+            ),
+            XOSStoreApp(
+                id: "store_files",
+                name: "X Files",
+                categoryFr: "Utilitaires",
+                categoryEn: "Utilities",
+                descriptionFr: "Explorateur rapide de documents et dossiers locaux.",
+                descriptionEn: "Fast local document and folder browser.",
+                symbol: "folder.fill",
+                c1: "0ea5e9", c2: "0369a1",
+                sizeMB: 12.1,
+                currentVersion: "1.0", latestVersion: "1.1",
+                releaseNotesFr: "Aperçu PDF accéléré et tri par date.",
+                releaseNotesEn: "Faster PDF preview and date sorting.",
+                isInstalled: true
+            ),
+            XOSStoreApp(
+                id: "store_calendar",
+                name: "X Calendar",
+                categoryFr: "Organisation",
+                categoryEn: "Productivity",
+                descriptionFr: "Agenda clair avec rappels colorés et vue semaine.",
+                descriptionEn: "Clear calendar with colored reminders and week view.",
+                symbol: "calendar",
+                c1: "f59e0b", c2: "ea580c",
+                sizeMB: 9.8,
+                currentVersion: "1.0", latestVersion: "1.0",
+                releaseNotesFr: "Version à jour.",
+                releaseNotesEn: "Up to date.",
+                isInstalled: false
+            ),
+            XOSStoreApp(
+                id: "store_translate",
+                name: "X Translate",
+                categoryFr: "Langues",
+                categoryEn: "Languages",
+                descriptionFr: "Traduction instantanée français, anglais, arabe et espagnol.",
+                descriptionEn: "Instant translation for French, English, Arabic, and Spanish.",
+                symbol: "character.bubble.fill",
+                c1: "10b981", c2: "0d9488",
+                sizeMB: 24.6,
+                currentVersion: "1.0", latestVersion: "1.0",
+                releaseNotesFr: "Version à jour.",
+                releaseNotesEn: "Up to date.",
+                isInstalled: false
+            ),
+            XOSStoreApp(
+                id: "store_maps",
+                name: "X Maps",
+                categoryFr: "Navigation",
+                categoryEn: "Navigation",
+                descriptionFr: "Cartes vectorielles et favoris de lieux.",
+                descriptionEn: "Vector maps and favorite places.",
+                symbol: "map.fill",
+                c1: "34d399", c2: "0284c7",
+                sizeMB: 31.2,
+                currentVersion: "1.0", latestVersion: "1.0",
+                releaseNotesFr: "Version à jour.",
+                releaseNotesEn: "Up to date.",
+                isInstalled: false
+            ),
+            XOSStoreApp(
+                id: "store_mail",
+                name: "X Mail",
+                categoryFr: "Communication",
+                categoryEn: "Communication",
+                descriptionFr: "Boîte de réception épurée sans distraction.",
+                descriptionEn: "Clean, distraction-free inbox.",
+                symbol: "envelope.fill",
+                c1: "6366f1", c2: "4338ca",
+                sizeMB: 14.5,
+                currentVersion: "1.0", latestVersion: "1.0",
+                releaseNotesFr: "Version à jour.",
+                releaseNotesEn: "Up to date.",
+                isInstalled: false
+            )
+        ]
+    }
+
+    func persistStoreApps() {
+        if let data = try? JSONEncoder().encode(storeApps) {
+            UserDefaults.standard.set(data, forKey: "xos_store_apps")
+        }
+    }
+
+    func installStoreApp(_ id: String) {
+        guard let idx = storeApps.firstIndex(where: { $0.id == id }) else { return }
+        storeApps[idx].isInstalled = true
+        storeApps[idx].currentVersion = storeApps[idx].latestVersion
+        persistStoreApps()
+    }
+
+    func uninstallStoreApps(_ ids: Set<String>) {
+        for i in storeApps.indices where ids.contains(storeApps[i].id) {
+            storeApps[i].isInstalled = false
+        }
+        persistStoreApps()
+    }
+
+    func updateStoreApp(_ id: String) {
+        guard let idx = storeApps.firstIndex(where: { $0.id == id }) else { return }
+        storeApps[idx].currentVersion = storeApps[idx].latestVersion
+        persistStoreApps()
+    }
+
+    func updateAllStoreApps() {
+        for i in storeApps.indices where storeApps[i].hasUpdate {
+            storeApps[i].currentVersion = storeApps[i].latestVersion
+        }
+        persistStoreApps()
+    }
+
+    func simulateServerUpdateCheck() {
+        // Pour la démonstration : marque jusqu'à 2 apps installées comme ayant une nouvelle version si aucune n'est disponible
+        let already = storeApps.filter { $0.hasUpdate }.count
+        if already == 0 {
+            var bumped = 0
+            for i in storeApps.indices where storeApps[i].isInstalled && bumped < 2 {
+                let parts = storeApps[i].currentVersion.split(separator: ".").compactMap { Int($0) }
+                let major = parts.first ?? 1
+                let minor = (parts.count > 1 ? parts[1] : 0) + 1
+                storeApps[i].latestVersion = "\(major).\(minor)"
+                storeApps[i].releaseNotesFr = "Améliorations de stabilité et performances."
+                storeApps[i].releaseNotesEn = "Stability and performance improvements."
+                bumped += 1
+            }
+            persistStoreApps()
+        }
+        storeLastChecked = Date()
     }
 }
 
