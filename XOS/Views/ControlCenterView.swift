@@ -7,6 +7,7 @@ import SwiftUI
 struct ControlCenterView: View {
     @EnvironmentObject var s: XOSState
     @State private var isEditing = false
+    @State private var closeDragY: CGFloat = 0
 
     private let cols = [
         GridItem(.flexible(), spacing: 10),
