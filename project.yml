@@ -1,0 +1,24 @@
+name: XOS
+options:
+  bundleIdPrefix: com.xos.app
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  XOS:
+    type: application
+    platform: iOS
+    sources:
+      - path: XOS
+    info:
+      path: XOS/Info.plist
+      properties:
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.xos.app
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: ""
