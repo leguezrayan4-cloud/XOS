@@ -171,6 +171,9 @@ struct PanoramaView: View {
         selectionWork = nil
         settleWork?.cancel()
         settleWork = nil
+        previousX = nil
+        previousY = nil
+        speedBoost = 1
     }
 
     /// Conserve le modèle adaptatif historique : distance au bord, déplacement restant,
@@ -196,6 +199,7 @@ struct PanoramaView: View {
                 previousY = vertical ? nil : coordinate
                 guard deltaFinger != 0 else { return }
                 let dimension = Double(vertical ? width : height)
+                guard dimension.isFinite, dimension > 1 else { return }
                 let basePixelsPerCard = max(64.0, dimension * 0.28)
                 let movingTowardStart = deltaFinger < 0
                 let distanceToEdge = max(12.0, Double(movingTowardStart ? coordinate : (CGFloat(dimension) - coordinate)))
@@ -210,7 +214,6 @@ struct PanoramaView: View {
                 let delta = Double(-deltaFinger) * finalRate
                 angle += delta
                 accumulatedDelta += delta
-                dragVelocity = delta
             }
             .onEnded { value in
                 previousX = nil
