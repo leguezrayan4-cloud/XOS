@@ -15,6 +15,14 @@ enum XOSLockType: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+/// Raccourcis personnalisables de l'écran de verrouillage (modifiables dans Réglages)
+enum XOSLockShortcut: String, CaseIterable, Identifiable {
+    case none
+    case flashlight
+    case camera
+    var id: String { rawValue }
+}
+
 struct XOSAccent: Identifiable {
     let id: Int
     let hex: String
@@ -31,10 +39,14 @@ let xAccents: [XOSAccent] = [
 
 final class XOSState: ObservableObject {
     @Published var setupDone: Bool
+    @Published var isUnlocked: Bool = false
     @Published var language: XOSLanguage
     @Published var isDark: Bool
     @Published var accentIndex: Int
     @Published var lockType: XOSLockType
+    @Published var leftShortcut: XOSLockShortcut
+    @Published var rightShortcut: XOSLockShortcut
+    @Published var torchOn: Bool = false
 
     var accentColor: Color {
         xAccents[max(0, min(accentIndex, xAccents.count - 1))].color
@@ -47,6 +59,8 @@ final class XOSState: ObservableObject {
         isDark = d.object(forKey: "xos_is_dark") as? Bool ?? true
         accentIndex = d.integer(forKey: "xos_accent")
         lockType = XOSLockType(rawValue: d.string(forKey: "xos_lock_type") ?? "none") ?? .none
+        leftShortcut = XOSLockShortcut(rawValue: d.string(forKey: "xos_lock_left") ?? "flashlight") ?? .flashlight
+        rightShortcut = XOSLockShortcut(rawValue: d.string(forKey: "xos_lock_right") ?? "camera") ?? .camera
     }
 
     func finishSetup(lockType: XOSLockType, secret: String?) {
@@ -63,12 +77,36 @@ final class XOSState: ObservableObject {
         d.set(true, forKey: "xos_setup_done")
         self.lockType = lockType
         self.setupDone = true
+        self.isUnlocked = false
+    }
+
+    func checkSecret(_ input: String) -> Bool {
+        guard lockType != .none else { return true }
+        return UserDefaults.standard.string(forKey: "xos_lock_secret") == input
+    }
+
+    func unlock() {
+        torchOn = false
+        isUnlocked = true
+    }
+
+    func lock() {
+        isUnlocked = false
+    }
+
+    func setLockShortcuts(left: XOSLockShortcut, right: XOSLockShortcut) {
+        leftShortcut = left
+        rightShortcut = right
+        UserDefaults.standard.set(left.rawValue, forKey: "xos_lock_left")
+        UserDefaults.standard.set(right.rawValue, forKey: "xos_lock_right")
     }
 
     func resetSetup() {
         let d = UserDefaults.standard
         ["xos_setup_done", "xos_lock_secret", "xos_lock_type"].forEach { d.removeObject(forKey: $0) }
         lockType = .none
+        torchOn = false
+        isUnlocked = false
         setupDone = false
     }
 
