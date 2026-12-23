@@ -320,6 +320,10 @@ final class XOSState: ObservableObject {
     @Published var notifBannersEnabled: Bool = true
     @Published var notifBadgesEnabled: Bool = true
     @Published var notifHapticsEnabled: Bool = true
+    @Published var notifHideContentLocked: Bool = true
+
+    // Cache mémoire des captures d'écran exactes des apps (sélecteur fluide 60/120fps)
+    var appSnapshots: [String: UIImage] = [:]
 
     // Calculatrice XOS (historique local)
     @Published var calcHistory: [XOSCalcHistoryItem] = []
@@ -444,6 +448,7 @@ final class XOSState: ObservableObject {
         notifBannersEnabled = d.object(forKey: "xos_notif_banners") as? Bool ?? true
         notifBadgesEnabled = d.object(forKey: "xos_notif_badges") as? Bool ?? true
         notifHapticsEnabled = d.object(forKey: "xos_notif_haptics") as? Bool ?? true
+        notifHideContentLocked = d.object(forKey: "xos_notif_hide_locked") as? Bool ?? true
         if let chData = d.data(forKey: "xos_calc_history"),
            let ch = try? JSONDecoder().decode([XOSCalcHistoryItem].self, from: chData) {
             calcHistory = ch
@@ -491,7 +496,24 @@ final class XOSState: ObservableObject {
         isUnlocked = false
     }
 
+    func captureCurrentAppSnapshot() {
+        guard let active = openAppID, active != "camera" else { return }
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let window = scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? scenes.flatMap(\.windows).first else { return }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = min(UIScreen.main.scale, 2.0)
+        format.opaque = true
+        let renderer = UIGraphicsImageRenderer(bounds: window.bounds, format: format)
+        let img = renderer.image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
+        }
+        appSnapshots[active] = img
+    }
+
     func openApp(_ id: String) {
+        if openAppID != id {
+            captureCurrentAppSnapshot()
+        }
         recentApps.removeAll { $0 == id }
         recentApps.insert(id, at: 0)
         if recentApps.count > 8 {
@@ -504,11 +526,13 @@ final class XOSState: ObservableObject {
     }
 
     func goHome() {
+        captureCurrentAppSnapshot()
         showPano = false
         openAppID = nil
     }
 
     func openPano() {
+        captureCurrentAppSnapshot()
         if recentApps.isEmpty {
             // Ouvre le panorama avec les applis de base uniquement si aucune n'est lancée
             showPano = true
@@ -522,6 +546,7 @@ final class XOSState: ObservableObject {
     }
 
     func closeAppCard(_ id: String) {
+        appSnapshots.removeValue(forKey: id)
         recentApps.removeAll { $0 == id }
         if openAppID == id {
             openAppID = nil
@@ -532,6 +557,7 @@ final class XOSState: ObservableObject {
     }
 
     func closeAllApps() {
+        appSnapshots.removeAll()
         recentApps.removeAll()
         openAppID = nil
         showPano = false
@@ -791,7 +817,7 @@ final class XOSState: ObservableObject {
         }
         persistNotifications()
 
-        if haptic && notifHapticsEnabled {
+        if haptic && notifHapticsEnabled && !focusOn {
             let gen = UINotificationFeedbackGenerator()
             gen.prepare()
             gen.notificationOccurred(.warning)
@@ -803,7 +829,7 @@ final class XOSState: ObservableObject {
             }
         }
 
-        guard notifBannersEnabled else { return }
+        guard notifBannersEnabled && !focusOn else { return }
         bannerDismissWork?.cancel()
         withAnimation(.spring(response: 0.42, dampingFraction: 0.8)) {
             activeBanner = XOSBanner(notificationID: item.id, appID: appID, title: title, message: message, symbol: symbol)
@@ -862,6 +888,11 @@ final class XOSState: ObservableObject {
     func setNotifHaptics(_ enabled: Bool) {
         notifHapticsEnabled = enabled
         UserDefaults.standard.set(enabled, forKey: "xos_notif_haptics")
+    }
+
+    func setNotifHideContentLocked(_ enabled: Bool) {
+        notifHideContentLocked = enabled
+        UserDefaults.standard.set(enabled, forKey: "xos_notif_hide_locked")
     }
 
     func markAllNotificationsRead() {
