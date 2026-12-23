@@ -163,6 +163,32 @@ final class XOSState: ObservableObject {
         openAppID = nil
     }
 
+    func setLanguage(_ lang: XOSLanguage) {
+        language = lang
+        UserDefaults.standard.set(lang.rawValue, forKey: "xos_lang")
+    }
+
+    func setDarkMode(_ dark: Bool) {
+        isDark = dark
+        UserDefaults.standard.set(dark, forKey: "xos_is_dark")
+    }
+
+    func setAccent(_ index: Int) {
+        accentIndex = index
+        UserDefaults.standard.set(index, forKey: "xos_accent")
+    }
+
+    func updateLock(type: XOSLockType, secret: String?) {
+        let d = UserDefaults.standard
+        lockType = type
+        d.set(type.rawValue, forKey: "xos_lock_type")
+        if let secret = secret, !secret.isEmpty, type != .none {
+            d.set(secret, forKey: "xos_lock_secret")
+        } else {
+            d.removeObject(forKey: "xos_lock_secret")
+        }
+    }
+
     func setLockShortcuts(left: XOSLockShortcut, right: XOSLockShortcut) {
         leftShortcut = left
         rightShortcut = right
