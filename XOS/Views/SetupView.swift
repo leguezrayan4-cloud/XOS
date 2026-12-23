@@ -1,103 +1,204 @@
 import SwiftUI
 
+/// Démarrage minimaliste inspiré du "Hello" d'iOS + thème dynamique Material You (Android).
+/// Aucun prénom demandé.
 struct SetupView: View {
     @EnvironmentObject var s: XOSState
     @State private var step = 0
-    @State private var name = ""
+    @State private var helloIdx = 0
     @State private var firstPin: String? = nil
-    @State private var padTitle = "Choisis ton code à 4 chiffres"
-    @State private var accent = 0
+    @State private var padTitle = "Code à 4 chiffres"
+    @State private var selectedAccent = 0
+
+    private let greetings = ["bonjour", "hello", "hola", "salam", "ciao", "XOS"]
 
     var body: some View {
-        VStack(spacing: 28) {
-            Spacer()
+        VStack {
             switch step {
-            case 0: welcome
-            case 1: nameStep
-            case 2:
-                PinPad(title: padTitle) { pin in handlePin(pin) }
-                    .id(firstPin == nil ? "p1" : "p2")
-            default: accentStep
+            case 0:
+                helloStep
+            case 1:
+                themeStep
+            default:
+                pinStep
             }
-            Spacer()
         }
-        .padding(.top, 110)
-        .padding(.bottom, 60)
-        .padding(.horizontal, 28)
+        .padding(.horizontal, 26)
+        .padding(.top, 90)
+        .padding(.bottom, 54)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.black.opacity(0.001))
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 24)
+                .onEnded { v in
+                    if step == 0 && v.translation.height < -60 {
+                        withAnimation(.spring(response: 0.48, dampingFraction: 0.85)) {
+                            step = 1
+                        }
+                    }
+                }
+        )
     }
 
-    private var welcome: some View {
-        VStack(spacing: 14) {
-            Text("XOS")
-                .font(.system(size: 64, weight: .ultraLight))
-                .tracking(8)
-                .foregroundStyle(LinearGradient(colors: [s.accentColor, s.accentColor2],
-                                                startPoint: .leading, endPoint: .trailing))
-            Text("Ton téléphone, à ta façon.").opacity(0.6)
-            Button("Commencer") { withAnimation { step = 1 } }
-                .buttonStyle(.borderedProminent)
-                .tint(s.accentColor)
-                .controlSize(.large)
-        }
-    }
-
-    private var nameStep: some View {
+    private var helloStep: some View {
         VStack(spacing: 18) {
-            Text("Comment tu t’appelles ?").font(.title3.weight(.semibold))
-            TextField("Ton prénom", text: $name)
-                .multilineTextAlignment(.center)
-                .font(.title2)
-                .padding()
-            Button("Continuer") { withAnimation { step = 2 } }
-                .buttonStyle(.borderedProminent)
-                .tint(s.accentColor)
-                .controlSize(.large)
-        }
-    }
+            Spacer()
 
-    private var accentStep: some View {
-        VStack(spacing: 22) {
-            Text("Choisis ta couleur").font(.title3.weight(.semibold))
-            HStack(spacing: 18) {
-                ForEach(xAccents.indices, id: \.self) { i in
-                    Circle()
-                        .fill(Color(hex: xAccents[i].0))
-                        .frame(width: 46, height: 46)
-                        .overlay(Circle().stroke(Color.white, lineWidth: accent == i ? 3 : 0))
-                        .onTapGesture { accent = i }
+            Text(greetings[helloIdx])
+                .font(.system(size: 58, weight: .ultraLight, design: .rounded))
+                .tracking(helloIdx == greetings.count - 1 ? 8 : -1)
+                .foregroundStyle(
+                    LinearGradient(
+                        colors: [.white, s.accentColor],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .id(helloIdx)
+                .transition(.opacity.combined(with: .scale(scale: 0.94)))
+                .onAppear {
+                    Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { timer in
+                        if step != 0 {
+                            timer.invalidate()
+                            return
+                        }
+                        withAnimation(.easeInOut(duration: 0.55)) {
+                            helloIdx = (helloIdx + 1) % greetings.count
+                        }
+                    }
+                }
+
+            Spacer()
+
+            Button {
+                withAnimation(.spring(response: 0.48, dampingFraction: 0.85)) {
+                    step = 1
+                }
+            } label: {
+                VStack(spacing: 8) {
+                    Image(systemName: "chevron.up")
+                        .font(.system(size: 16, weight: .medium))
+                        .opacity(0.65)
+                    Text("Commencer")
+                        .font(.system(size: 15, weight: .medium))
+                        .padding(.horizontal, 28)
+                        .padding(.vertical, 12)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .overlay(Capsule().stroke(Color.white.opacity(0.2), lineWidth: 1))
                 }
             }
-            Button("Terminer") {
-                s.finishSetup(name: name.trimmingCharacters(in: .whitespaces).isEmpty ? "toi" : name,
-                              pin: firstPin ?? "",
-                              accent: accent)
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var themeStep: some View {
+        VStack(spacing: 26) {
+            Spacer()
+
+            Text("Apparence")
+                .font(.system(size: 30, weight: .light))
+
+            // Aperçu dynamique (fusion iOS + Material You)
+            RoundedRectangle(cornerRadius: 32, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [Color(hex: xThemes[selectedAccent].bgTop), Color(hex: xThemes[selectedAccent].bgBottom)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .overlay(
+                    VStack(spacing: 14) {
+                        HStack(spacing: 10) {
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(Color(hex: xThemes[selectedAccent].accent1))
+                                .frame(width: 72, height: 34)
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(Color.white.opacity(0.14))
+                                .frame(width: 72, height: 34)
+                        }
+                        HStack(spacing: 10) {
+                            ForEach(0..<4, id: \.self) { _ in
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(Color(hex: xThemes[selectedAccent].accent1).opacity(0.24))
+                                    .frame(width: 30, height: 30)
+                            }
+                        }
+                    }
+                )
+                .overlay(RoundedRectangle(cornerRadius: 32, style: .continuous).stroke(Color.white.opacity(0.18)))
+                .frame(height: 156)
+                .animation(.easeInOut(duration: 0.3), value: selectedAccent)
+
+            HStack(spacing: 16) {
+                ForEach(xThemes) { t in
+                    Button {
+                        selectedAccent = t.id
+                        s.setAccent(t.id)
+                    } label: {
+                        VStack(spacing: 6) {
+                            Circle()
+                                .fill(LinearGradient(colors: [Color(hex: t.accent1), Color(hex: t.accent2)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                .frame(width: 44, height: 44)
+                                .overlay(Circle().stroke(Color.white, lineWidth: selectedAccent == t.id ? 2.5 : 0))
+                            Text(t.title)
+                                .font(.caption2)
+                                .opacity(selectedAccent == t.id ? 1 : 0.55)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
             }
-            .buttonStyle(.borderedProminent)
-            .tint(s.accentColor)
-            .controlSize(.large)
+
+            Spacer()
+
+            Button {
+                withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) {
+                    step = 2
+                }
+            } label: {
+                Text("Continuer")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(s.accentOnColor)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 16)
+                    .background(s.accentColor, in: Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var pinStep: some View {
+        VStack(spacing: 18) {
+            Spacer()
+            PinPad(title: padTitle) { pin in handlePin(pin) }
+                .id(firstPin == nil ? "p1" : "p2")
+            Spacer()
+            Button("Passer") {
+                s.finishSetup(pin: nil, accent: selectedAccent)
+            }
+            .font(.subheadline)
+            .opacity(0.6)
         }
     }
 
     private func handlePin(_ pin: String) -> Bool {
         if let first = firstPin {
             if pin == first {
-                withAnimation { step = 3 }
+                s.finishSetup(pin: first, accent: selectedAccent)
                 return true
             }
             firstPin = nil
-            padTitle = "Pas pareil, recommence"
+            padTitle = "Recommence"
             return false
         }
         firstPin = pin
-        padTitle = "Confirme ton code"
+        padTitle = "Confirme"
         return true
     }
 }
 
-/// Clavier à 4 chiffres partagé entre l'initialisation et le verrouillage.
-/// `onFull` renvoie true si le code est accepté, false sinon.
+/// Clavier PIN partagé (style verre iOS)
 struct PinPad: View {
     let title: String
     var onFull: (String) -> Bool
@@ -110,22 +211,22 @@ struct PinPad: View {
                                              "6": "MNO", "7": "PQRS", "8": "TUV", "9": "WXYZ"]
 
     var body: some View {
-        VStack(spacing: 22) {
-            Text(title).font(.system(size: 17)).opacity(0.85)
+        VStack(spacing: 24) {
+            Text(title).font(.system(size: 18, weight: .regular)).opacity(0.88)
 
             HStack(spacing: 16) {
                 ForEach(0..<4, id: \.self) { i in
                     Circle()
-                        .strokeBorder(Color.white.opacity(0.6), lineWidth: 1.5)
+                        .strokeBorder(Color.white.opacity(0.55), lineWidth: 1.5)
                         .background(Circle().fill(i < buffer.count ? Color.white : Color.clear))
-                        .frame(width: 14, height: 14)
+                        .frame(width: 13, height: 13)
                 }
             }
             .offset(x: shake)
 
             VStack(spacing: 14) {
                 ForEach(rows, id: \.self) { row in
-                    HStack(spacing: 14) {
+                    HStack(spacing: 18) {
                         ForEach(row, id: \.self) { key in
                             keyView(key)
                         }
@@ -138,14 +239,14 @@ struct PinPad: View {
     @ViewBuilder
     private func keyView(_ k: String) -> some View {
         if k.isEmpty {
-            Color.clear.frame(width: 80, height: 80)
+            Color.clear.frame(width: 78, height: 78)
         } else if k == "del" {
             Button {
                 if !buffer.isEmpty { buffer.removeLast() }
             } label: {
                 Image(systemName: "delete.left")
                     .font(.system(size: 22))
-                    .frame(width: 80, height: 80)
+                    .frame(width: 78, height: 78)
             }
             .buttonStyle(.plain)
         } else {
@@ -153,13 +254,13 @@ struct PinPad: View {
                 VStack(spacing: 0) {
                     Text(k).font(.system(size: 32, weight: .light))
                     Text(letters[k] ?? " ")
-                        .font(.system(size: 10, weight: .semibold))
-                        .tracking(3)
-                        .opacity(0.85)
+                        .font(.system(size: 9, weight: .semibold))
+                        .tracking(2.5)
+                        .opacity(0.75)
                 }
-                .frame(width: 80, height: 80)
+                .frame(width: 78, height: 78)
                 .background(.ultraThinMaterial, in: Circle())
-                .overlay(Circle().stroke(Color.white.opacity(0.28)))
+                .overlay(Circle().stroke(Color.white.opacity(0.22)))
             }
             .buttonStyle(.plain)
         }

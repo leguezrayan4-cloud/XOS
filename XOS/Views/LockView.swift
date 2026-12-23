@@ -1,5 +1,7 @@
 import SwiftUI
 
+/// Fusion iOS (grande horloge fine + raccourcis bas gauche/droite)
+/// + Android Pixel (icône empreinte centrale épurée, zéro notification parasite).
 struct LockView: View {
     @EnvironmentObject var s: XOSState
     @State private var padVisible = false
@@ -9,30 +11,71 @@ struct LockView: View {
             if !padVisible {
                 TimelineView(.everyMinute) { ctx in
                     VStack(spacing: 6) {
-                        Text(xDate(ctx.date)).font(.system(size: 17)).opacity(0.7)
+                        Text(xDate(ctx.date))
+                            .font(.system(size: 15, weight: .medium))
+                            .opacity(0.72)
+
                         Text(xTime(ctx.date))
-                            .font(.system(size: 104, weight: .ultraLight))
-                            .tracking(-3)
+                            .font(.system(size: 102, weight: .thin, design: .rounded))
+                            .tracking(-4)
                     }
                 }
-                .padding(.top, 120)
-
-                Text("Bonjour \(s.name)")
-                    .opacity(0.8)
-                    .padding(.top, 14)
+                .padding(.top, 118)
 
                 Spacer()
 
-                Text("Glisse vers le haut pour déverrouiller")
-                    .font(.footnote)
-                    .opacity(0.5)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                    .overlay(Capsule().stroke(Color.white.opacity(0.12)))
-                    .padding(.bottom, 70)
+                // Icône biométrique centrale style Pixel + raccourcis bas style iOS
+                HStack(alignment: .center) {
+                    Button {
+                        s.torchOn.toggle()
+                    } label: {
+                        Image(systemName: s.torchOn ? "flashlight.on.fill" : "flashlight.off.fill")
+                            .font(.system(size: 20))
+                            .foregroundStyle(s.torchOn ? s.accentOnColor : .white)
+                            .frame(width: 52, height: 52)
+                            .background(s.torchOn ? AnyShapeStyle(s.accentColor) : AnyShapeStyle(.ultraThinMaterial), in: Circle())
+                            .overlay(Circle().stroke(Color.white.opacity(0.22)))
+                    }
+                    .buttonStyle(.plain)
+
+                    Spacer()
+
+                    Button {
+                        triggerUnlock()
+                    } label: {
+                        Image(systemName: s.hasPin ? "lock.open.fill" : "touchid")
+                            .font(.system(size: 26, weight: .light))
+                            .foregroundStyle(.white.opacity(0.92))
+                            .frame(width: 68, height: 68)
+                            .background(.ultraThinMaterial, in: Circle())
+                            .overlay(Circle().stroke(s.accentColor.opacity(0.55), lineWidth: 1.5))
+                            .shadow(color: s.accentColor.opacity(0.35), radius: 18)
+                    }
+                    .buttonStyle(.plain)
+
+                    Spacer()
+
+                    Button {
+                        if s.hasPin {
+                            withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { padVisible = true }
+                        } else {
+                            s.openApp("ai")
+                        }
+                    } label: {
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 20))
+                            .foregroundStyle(s.accentColor)
+                            .frame(width: 52, height: 52)
+                            .background(.ultraThinMaterial, in: Circle())
+                            .overlay(Circle().stroke(Color.white.opacity(0.22)))
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 34)
+                .padding(.bottom, 54)
             } else {
                 Spacer()
-                PinPad(title: "Entre ton code") { pin in
+                PinPad(title: "Code") { pin in
                     if s.checkPin(pin) {
                         padVisible = false
                         s.unlock()
@@ -42,8 +85,7 @@ struct LockView: View {
                 }
                 Button("Annuler") { withAnimation { padVisible = false } }
                     .foregroundStyle(s.accentColor)
-                    .padding(.top, 12)
-                    .padding(.bottom, 60)
+                    .padding(.top, 18)
                 Spacer()
             }
         }
@@ -53,10 +95,18 @@ struct LockView: View {
             DragGesture(minimumDistance: 20)
                 .onEnded { v in
                     if !padVisible && v.translation.height < -60 && abs(v.translation.height) > abs(v.translation.width) {
-                        withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { padVisible = true }
+                        triggerUnlock()
                     }
                 }
         )
         .transition(.opacity)
+    }
+
+    private func triggerUnlock() {
+        if s.hasPin {
+            withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { padVisible = true }
+        } else {
+            s.unlock()
+        }
     }
 }
