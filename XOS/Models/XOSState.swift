@@ -99,6 +99,16 @@ enum XOSWallpaperMode: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+enum XOSWallpaperTarget: String, CaseIterable, Identifiable {
+    case both, lock, home
+    var id: String { rawValue }
+}
+
+enum XOSWidgetSize: String, CaseIterable, Identifiable {
+    case compact, standard, large
+    var id: String { rawValue }
+}
+
 struct XOSWallpaperGradient: Identifiable {
     let id: Int
     let nameFr: String
@@ -229,6 +239,8 @@ final class XOSState: ObservableObject {
     @Published var setupDone: Bool
     @Published var isUnlocked: Bool = false
     @Published var unlockRequestID: Int = 0
+    @Published var hasSeenCornerUnlockHint: Bool = false
+    @Published var isHomeEditing: Bool = false
     @Published var openAppID: String? = nil
     @Published var recentApps: [String] = []
     @Published var showPano: Bool = false
@@ -242,6 +254,8 @@ final class XOSState: ObservableObject {
     @Published var language: XOSLanguage
     @Published var isDark: Bool
     @Published var accentIndex: Int
+    @Published var useCustomAccent: Bool = false
+    @Published var customAccentHex: String = "38bdf8"
     @Published var lockType: XOSLockType
     @Published var leftShortcut: XOSLockShortcut
     @Published var rightShortcut: XOSLockShortcut
@@ -273,11 +287,21 @@ final class XOSState: ObservableObject {
     @Published var showHomeClockWidget: Bool = true
     @Published var showHomeBatteryWidget: Bool = true
     @Published var showHomeTimerWidget: Bool = true
+    @Published var homeWidgetSize: XOSWidgetSize = .standard
 
     // Fond d'écran XOS (Défaut, Dégradé, Photo)
     @Published var wallpaperMode: XOSWallpaperMode = .systemDefault
     @Published var wallpaperGradientIndex: Int = 0
     @Published var wallpaperPhotoID: UUID? = nil
+    @Published var wallpaperCustomGradient: Bool = false
+    @Published var lockWallpaperMode: XOSWallpaperMode = .systemDefault
+    @Published var lockWallpaperGradientIndex: Int = 0
+    @Published var lockWallpaperPhotoID: UUID? = nil
+    @Published var lockWallpaperCustomGradient: Bool = false
+    @Published var customGradColor1Hex: String = "0f172a"
+    @Published var customGradColor2Hex: String = "38bdf8"
+    @Published var wallpaperDim: Double = 0.22
+    @Published var wallpaperBlur: Double = 0.0
 
     // Météo XOS (ville sélectionnée)
     @Published var weatherCity: String = "Essaouira"
@@ -330,7 +354,10 @@ final class XOSState: ObservableObject {
     private var bannerDismissWork: DispatchWorkItem?
 
     var accentColor: Color {
-        xAccents[max(0, min(accentIndex, xAccents.count - 1))].color
+        if useCustomAccent {
+            return Color(hex: customAccentHex)
+        }
+        return xAccents[max(0, min(accentIndex, xAccents.count - 1))].color
     }
 
     init() {
@@ -377,6 +404,27 @@ final class XOSState: ObservableObject {
         if let rawPhotoID = d.string(forKey: "xos_wallpaper_photo_id") {
             wallpaperPhotoID = UUID(uuidString: rawPhotoID)
         }
+        wallpaperCustomGradient = d.bool(forKey: "xos_wallpaper_custom_grad")
+        lockWallpaperMode = XOSWallpaperMode(rawValue: d.string(forKey: "xos_lock_wp_mode") ?? (d.string(forKey: "xos_wallpaper_mode") ?? "default")) ?? .systemDefault
+        if d.object(forKey: "xos_lock_wp_grad") != nil {
+            lockWallpaperGradientIndex = max(0, min(d.integer(forKey: "xos_lock_wp_grad"), xWallpaperGradients.count - 1))
+        } else {
+            lockWallpaperGradientIndex = wallpaperGradientIndex
+        }
+        if let rawLockPhotoID = d.string(forKey: "xos_lock_wp_photo_id") {
+            lockWallpaperPhotoID = UUID(uuidString: rawLockPhotoID)
+        } else {
+            lockWallpaperPhotoID = wallpaperPhotoID
+        }
+        lockWallpaperCustomGradient = d.object(forKey: "xos_lock_wp_custom_grad") as? Bool ?? wallpaperCustomGradient
+        if let c1 = d.string(forKey: "xos_custom_grad_c1") { customGradColor1Hex = c1 }
+        if let c2 = d.string(forKey: "xos_custom_grad_c2") { customGradColor2Hex = c2 }
+        wallpaperDim = d.object(forKey: "xos_wp_dim") as? Double ?? 0.22
+        wallpaperBlur = d.object(forKey: "xos_wp_blur") as? Double ?? 0.0
+        hasSeenCornerUnlockHint = d.bool(forKey: "xos_seen_corner_hint")
+        useCustomAccent = d.bool(forKey: "xos_use_custom_accent")
+        if let cah = d.string(forKey: "xos_custom_accent_hex") { customAccentHex = cah }
+        homeWidgetSize = XOSWidgetSize(rawValue: d.string(forKey: "xos_widget_size") ?? "standard") ?? .standard
 
         if let savedCity = d.string(forKey: "xos_weather_city"), !savedCity.isEmpty {
             weatherCity = savedCity
@@ -485,6 +533,10 @@ final class XOSState: ObservableObject {
     func unlock() {
         torchOn = false
         openAppID = nil
+        if !hasSeenCornerUnlockHint {
+            hasSeenCornerUnlockHint = true
+            UserDefaults.standard.set(true, forKey: "xos_seen_corner_hint")
+        }
         isUnlocked = true
     }
 
@@ -604,8 +656,24 @@ final class XOSState: ObservableObject {
     }
 
     func setAccent(_ index: Int) {
+        useCustomAccent = false
         accentIndex = index
-        UserDefaults.standard.set(index, forKey: "xos_accent")
+        let d = UserDefaults.standard
+        d.set(false, forKey: "xos_use_custom_accent")
+        d.set(index, forKey: "xos_accent")
+    }
+
+    func setCustomAccent(hex: String) {
+        customAccentHex = hex
+        useCustomAccent = true
+        let d = UserDefaults.standard
+        d.set(hex, forKey: "xos_custom_accent_hex")
+        d.set(true, forKey: "xos_use_custom_accent")
+    }
+
+    func setHomeWidgetSize(_ size: XOSWidgetSize) {
+        homeWidgetSize = size
+        UserDefaults.standard.set(size.rawValue, forKey: "xos_widget_size")
     }
 
     func updateLock(type: XOSLockType, secret: String?) {
@@ -717,8 +785,40 @@ final class XOSState: ObservableObject {
         photos.remove(at: idx)
         persistPhotosMeta()
         if wallpaperPhotoID == deletedID {
-            setWallpaper(mode: .systemDefault, photoID: nil)
+            setWallpaper(mode: .systemDefault, photoID: nil, target: .home)
         }
+        if lockWallpaperPhotoID == deletedID {
+            setWallpaper(mode: .systemDefault, photoID: nil, target: .lock)
+        }
+    }
+
+    func clearFavoritePhotos() {
+        for i in photos.indices {
+            photos[i].isFavorite = false
+        }
+        persistPhotosMeta()
+    }
+
+    @discardableResult
+    func saveImportedPhoto(_ image: UIImage) -> UUID? {
+        let id = UUID()
+        let filename = "\(id.uuidString).jpg"
+        let url = photosDirectory.appendingPathComponent(filename)
+        guard let data = image.jpegData(compressionQuality: 0.88) else { return nil }
+        try? data.write(to: url, options: .atomic)
+        let item = XOSPhotoItem(
+            id: id,
+            filename: filename,
+            createdAt: Date(),
+            isFavorite: false,
+            caption: t("Importée", "Imported"),
+            isFrontCamera: false,
+            flashUsed: false,
+            filterName: "Import"
+        )
+        photos.insert(item, at: 0)
+        persistPhotosMeta()
+        return id
     }
 
     // MARK: - Stockage local des notes XOS
@@ -774,9 +874,18 @@ final class XOSState: ObservableObject {
         persistCCTiles()
     }
 
+    func moveCCTileDown(_ tile: XOSCCTile) {
+        guard let idx = enabledCCTiles.firstIndex(of: tile), idx < enabledCCTiles.count - 1 else { return }
+        enabledCCTiles.swapAt(idx, idx + 1)
+        persistCCTiles()
+    }
+
     func setBrightness(_ value: Double) {
-        brightness = max(0.25, min(1.0, value))
+        brightness = max(0.05, min(1.0, value))
         UserDefaults.standard.set(brightness, forKey: "xos_brightness")
+        DispatchQueue.main.async {
+            UIScreen.main.brightness = CGFloat(self.brightness)
+        }
     }
 
     func setVolume(_ value: Double) {
@@ -1140,6 +1249,26 @@ final class XOSState: ObservableObject {
         UserDefaults.standard.set(appOrder, forKey: "xos_app_order")
     }
 
+    func trimTrailingEmptyHomePages(slotsPerPage: Int) {
+        guard slotsPerPage > 0 else { return }
+        var slots = homeSlots
+        while let last = slots.last, last == nil, slots.count > slotsPerPage {
+            // Only trim if the entire last page is empty
+            let totalPages = max(1, Int(ceil(Double(slots.count) / Double(slotsPerPage))))
+            let lastPageStart = (totalPages - 1) * slotsPerPage
+            let lastPageRange = lastPageStart..<slots.count
+            if slots[lastPageRange].allSatisfy({ $0 == nil }) {
+                slots.removeSubrange(lastPageRange)
+            } else {
+                break
+            }
+        }
+        if slots != homeSlots {
+            homeSlots = XOSState.normalizeSlots(slots)
+            persistHomeSlots()
+        }
+    }
+
     private func persistSavedHomeLayouts() {
         if let data = try? JSONEncoder().encode(savedHomeLayouts) {
             UserDefaults.standard.set(data, forKey: "xos_saved_home_layouts")
@@ -1266,21 +1395,73 @@ final class XOSState: ObservableObject {
     }
 
     // MARK: - Fond d'écran XOS
-    func setWallpaper(mode: XOSWallpaperMode, gradientIndex: Int? = nil, photoID: UUID? = nil) {
+    func setWallpaper(
+        mode: XOSWallpaperMode,
+        gradientIndex: Int? = nil,
+        photoID: UUID? = nil,
+        customGradient: Bool? = nil,
+        target: XOSWallpaperTarget = .both
+    ) {
         let d = UserDefaults.standard
-        wallpaperMode = mode
-        d.set(mode.rawValue, forKey: "xos_wallpaper_mode")
-        if let gradientIndex {
-            let clamped = max(0, min(gradientIndex, xWallpaperGradients.count - 1))
-            wallpaperGradientIndex = clamped
-            d.set(clamped, forKey: "xos_wallpaper_grad")
+        if target == .home || target == .both {
+            wallpaperMode = mode
+            d.set(mode.rawValue, forKey: "xos_wallpaper_mode")
+            if let gradientIndex {
+                let clamped = max(0, min(gradientIndex, xWallpaperGradients.count - 1))
+                wallpaperGradientIndex = clamped
+                d.set(clamped, forKey: "xos_wallpaper_grad")
+            }
+            if let customGradient {
+                wallpaperCustomGradient = customGradient
+                d.set(customGradient, forKey: "xos_wallpaper_custom_grad")
+            }
+            if let photoID {
+                wallpaperPhotoID = photoID
+                d.set(photoID.uuidString, forKey: "xos_wallpaper_photo_id")
+            } else if mode != .photo {
+                wallpaperPhotoID = nil
+                d.removeObject(forKey: "xos_wallpaper_photo_id")
+            }
         }
-        if let photoID {
-            wallpaperPhotoID = photoID
-            d.set(photoID.uuidString, forKey: "xos_wallpaper_photo_id")
-        } else if mode != .photo {
-            wallpaperPhotoID = nil
-            d.removeObject(forKey: "xos_wallpaper_photo_id")
+        if target == .lock || target == .both {
+            lockWallpaperMode = mode
+            d.set(mode.rawValue, forKey: "xos_lock_wp_mode")
+            if let gradientIndex {
+                let clamped = max(0, min(gradientIndex, xWallpaperGradients.count - 1))
+                lockWallpaperGradientIndex = clamped
+                d.set(clamped, forKey: "xos_lock_wp_grad")
+            }
+            if let customGradient {
+                lockWallpaperCustomGradient = customGradient
+                d.set(customGradient, forKey: "xos_lock_wp_custom_grad")
+            }
+            if let photoID {
+                lockWallpaperPhotoID = photoID
+                d.set(photoID.uuidString, forKey: "xos_lock_wp_photo_id")
+            } else if mode != .photo {
+                lockWallpaperPhotoID = nil
+                d.removeObject(forKey: "xos_lock_wp_photo_id")
+            }
+        }
+    }
+
+    func setCustomGradientColors(hex1: String, hex2: String) {
+        customGradColor1Hex = hex1
+        customGradColor2Hex = hex2
+        let d = UserDefaults.standard
+        d.set(hex1, forKey: "xos_custom_grad_c1")
+        d.set(hex2, forKey: "xos_custom_grad_c2")
+    }
+
+    func setWallpaperEffects(dim: Double? = nil, blur: Double? = nil) {
+        let d = UserDefaults.standard
+        if let dim {
+            wallpaperDim = max(0.0, min(0.7, dim))
+            d.set(wallpaperDim, forKey: "xos_wp_dim")
+        }
+        if let blur {
+            wallpaperBlur = max(0.0, min(24.0, blur))
+            d.set(wallpaperBlur, forKey: "xos_wp_blur")
         }
     }
 
@@ -1472,11 +1653,24 @@ final class XOSState: ObservableObject {
 
 extension Color {
     init(hex: String) {
-        let v = UInt64(hex, radix: 16) ?? 0
+        let clean = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+        let v = UInt64(clean, radix: 16) ?? 0
         self.init(
             red: Double((v >> 16) & 0xFF) / 255,
             green: Double((v >> 8) & 0xFF) / 255,
             blue: Double(v & 0xFF) / 255
         )
+    }
+
+    func toHex() -> String {
+        let ui = UIColor(self)
+        var r: CGFloat = 0
+        var g: CGFloat = 0
+        var b: CGFloat = 0
+        var a: CGFloat = 0
+        guard ui.getRed(&r, green: &g, blue: &b, alpha: &a) else {
+            return "38bdf8"
+        }
+        return String(format: "%02x%02x%02x", Int(round(r * 255)), Int(round(g * 255)), Int(round(b * 255)))
     }
 }

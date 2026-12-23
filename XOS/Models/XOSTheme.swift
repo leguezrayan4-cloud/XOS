@@ -159,14 +159,20 @@ struct XOSSmokedButtonStyle: ButtonStyle {
     }
 }
 
-/// Fond d'écran dynamique XOS (Défaut, Dégradé, ou Photo locale)
+/// Fond d'écran dynamique XOS (Défaut, Dégradé prédéfini/personnalisé, ou Photo locale / importée)
 struct XOSWallpaperBackground: View {
     @EnvironmentObject var s: XOSState
+    var isLockScreen: Bool = false
 
     var body: some View {
+        let mode = isLockScreen ? s.lockWallpaperMode : s.wallpaperMode
+        let gradIndex = isLockScreen ? s.lockWallpaperGradientIndex : s.wallpaperGradientIndex
+        let customGrad = isLockScreen ? s.lockWallpaperCustomGradient : s.wallpaperCustomGradient
+        let photoID = isLockScreen ? s.lockWallpaperPhotoID : s.wallpaperPhotoID
+
         ZStack {
-            if s.wallpaperMode == .photo,
-               let id = s.wallpaperPhotoID,
+            if mode == .photo,
+               let id = photoID,
                let photo = s.photos.first(where: { $0.id == id }),
                let img = s.loadPhotoImage(photo.filename) {
                 GeometryReader { geo in
@@ -176,24 +182,35 @@ struct XOSWallpaperBackground: View {
                         .frame(width: geo.size.width, height: geo.size.height)
                         .clipped()
                 }
-                .overlay(
-                    Color.black.opacity(s.isDark ? 0.28 : 0.14)
-                )
-            } else if s.wallpaperMode == .gradient {
-                let g = xWallpaperGradients[max(0, min(s.wallpaperGradientIndex, xWallpaperGradients.count - 1))]
-                LinearGradient(
-                    colors: g.colors,
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                .overlay(
-                    RadialGradient(
-                        colors: [s.accentColor.opacity(0.18), Color.clear],
-                        center: .bottomTrailing,
-                        startRadius: 20,
-                        endRadius: 420
+                .blur(radius: s.wallpaperBlur)
+                .overlay(Color.black.opacity(s.wallpaperDim))
+            } else if mode == .gradient {
+                if customGrad {
+                    LinearGradient(
+                        colors: [Color(hex: s.customGradColor1Hex), Color(hex: s.customGradColor2Hex)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
                     )
-                )
+                    .blur(radius: s.wallpaperBlur * 0.4)
+                    .overlay(Color.black.opacity(s.wallpaperDim * 0.5))
+                } else {
+                    let g = xWallpaperGradients[max(0, min(gradIndex, xWallpaperGradients.count - 1))]
+                    LinearGradient(
+                        colors: g.colors,
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                    .blur(radius: s.wallpaperBlur * 0.4)
+                    .overlay(
+                        RadialGradient(
+                            colors: [s.accentColor.opacity(0.18), Color.clear],
+                            center: .bottomTrailing,
+                            startRadius: 20,
+                            endRadius: 420
+                        )
+                    )
+                    .overlay(Color.black.opacity(s.wallpaperDim * 0.45))
+                }
             } else {
                 s.isDark ? Color(hex: "07080c") : Color(hex: "f4f5f8")
             }
