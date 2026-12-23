@@ -52,10 +52,14 @@ struct ClockView: View {
         .sheet(isPresented: $showAddCity) {
             AddWorldClockSheet()
                 .environmentObject(s)
+                .preferredColorScheme(s.isDark ? .dark : .light)
+                .environment(\.colorScheme, s.isDark ? .dark : .light)
         }
         .sheet(isPresented: $showAlarmSheet) {
             AlarmEditorSheet(existing: editingAlarm)
                 .environmentObject(s)
+                .preferredColorScheme(s.isDark ? .dark : .light)
+                .environment(\.colorScheme, s.isDark ? .dark : .light)
         }
     }
 

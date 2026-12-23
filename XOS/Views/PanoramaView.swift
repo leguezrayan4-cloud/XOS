@@ -1,10 +1,12 @@
 import SwiftUI
+import UIKit
 
-/// Étape 5 de XOS : Multitâche X-Panorama 3D
-/// - Anneau 3D concave infini (boucle 360°) vu de loin
-/// - Vitesse adaptative près du bord de l'écran (>= 1 tour complet sans lever le doigt)
-/// - Glisser une carte vers le haut pour fermer l'appli avec animation
-/// - Tap carte latérale = amener devant (sans agrandir) · Tap carte centrale = ouvrir en grand
+/// Étape 5 de XOS (refonte visuelle et gestuelle) : Multitâche X-Panorama 3D
+/// - Aucun bouton parasite (ni Accueil, ni Corbeille, ni croix sur les cartes)
+/// - Tout se pilote avec le seul bouton signature "Coin X" en bas à droite
+/// - Cartes en verre dépoli opaque avec halo de couleur et profondeur 3D
+/// - Glisser une carte vers le haut pour la fermer avec animation
+/// - Tap carte latérale = amener devant · Tap carte centrale = ouvrir en grand
 struct PanoramaView: View {
     @EnvironmentObject var s: XOSState
     @State private var angle: Double = 0
@@ -15,130 +17,95 @@ struct PanoramaView: View {
 
     var body: some View {
         ZStack {
-            // Fond sombre / clair flouté
-            (s.isDark ? Color.black.opacity(0.72) : Color.white.opacity(0.78))
-                .background(.ultraThinMaterial)
+            // Fond cinématique profond
+            ZStack {
+                (s.isDark ? Color(hex: "05070d") : Color(hex: "eef2f8"))
+                    .ignoresSafeArea()
+                RadialGradient(
+                    colors: [
+                        s.accentColor.opacity(s.isDark ? 0.22 : 0.14),
+                        Color.clear
+                    ],
+                    center: .center,
+                    startRadius: 20,
+                    endRadius: 360
+                )
                 .ignoresSafeArea()
+            }
 
-            VStack(spacing: 0) {
-                // En-tête minimaliste
-                HStack {
-                    Text(s.t("X-Panorama", "X-Panorama"))
-                        .font(.system(size: 18, weight: .semibold, design: .rounded))
+            // Indicateur de vitesse discret uniquement lors d'un défilement rapide
+            if speedBoost > 1.25 {
+                VStack {
+                    Text(String(format: "×%.1f", speedBoost))
+                        .font(.caption.weight(.bold))
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 5)
+                        .background(s.accentColor.opacity(0.9), in: Capsule())
+                        .padding(.top, 24)
                     Spacer()
-                    if speedBoost > 1.15 {
-                        Text(String(format: "×%.1f", speedBoost))
-                            .font(.caption.weight(.bold))
-                            .monospacedDigit()
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
-                            .background(s.accentColor, in: Capsule())
-                            .transition(.scale.combined(with: .opacity))
-                    }
-                    Button {
-                        withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
-                            s.closePano()
-                        }
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 13, weight: .bold))
-                            .frame(width: 34, height: 34)
-                            .background(Color.primary.opacity(0.1), in: Circle())
-                    }
-                    .buttonStyle(.plain)
                 }
-                .padding(.horizontal, 22)
-                .padding(.top, 18)
+                .transition(.scale(scale: 0.8).combined(with: .opacity))
+                .zIndex(200)
+            }
 
-                // Scène 3D
-                if s.recentApps.isEmpty {
-                    Spacer()
-                    VStack(spacing: 12) {
-                        Image(systemName: "cube.transparent")
-                            .font(.system(size: 44, weight: .ultraLight))
-                            .foregroundStyle(s.accentColor.opacity(0.8))
-                        Text(s.t("Aucune appli ouverte", "No open apps"))
-                            .font(.subheadline)
-                            .opacity(0.6)
-                    }
-                    Spacer()
-                } else {
-                    GeometryReader { geo in
-                        let n = max(s.recentApps.count, 1)
-                        let step = 360.0 / Double(max(n, 4))
+            // Scène 3D épurée (zéro bouton autour)
+            if s.recentApps.isEmpty {
+                VStack(spacing: 14) {
+                    Image(systemName: "square.stack.3d.up")
+                        .font(.system(size: 46, weight: .ultraLight))
+                        .foregroundStyle(s.accentColor.opacity(0.85))
+                    Text(s.t("Aucune app ouverte", "No open apps"))
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.secondary)
+                }
+            } else {
+                GeometryReader { geo in
+                    let n = max(s.recentApps.count, 1)
+                    let step = 360.0 / Double(max(n, 4))
 
-                        ZStack {
-                            ForEach(Array(s.recentApps.enumerated()), id: \.element) { i, id in
-                                if let app = xBaseApps.first(where: { $0.id == id }) {
-                                    let rel = shortestWrappedDelta(index: Double(i), center: angle, total: Double(n))
-                                    let absRel = abs(rel)
-                                    let deg = rel * min(34.0, step * 0.58)
-                                    let rad = deg * .pi / 180.0
-                                    let x = sin(rad) * 285.0
-                                    let scale = (appeared ? 1.0 : 0.72) * max(0.72, 1.0 - absRel * 0.08)
-                                    let opacity = (appeared ? 1.0 : 0.0) * (absRel > 2.5 ? 0.0 : max(0.3, 1.0 - absRel * 0.24))
+                    ZStack {
+                        ForEach(Array(s.recentApps.enumerated()), id: \.element) { i, id in
+                            if let app = xBaseApps.first(where: { $0.id == id }) {
+                                let rel = shortestWrappedDelta(index: Double(i), center: angle, total: Double(n))
+                                let absRel = abs(rel)
+                                let deg = rel * min(32.0, step * 0.56)
+                                let rad = deg * .pi / 180.0
+                                let x = sin(rad) * 290.0
+                                let scale = (appeared ? 1.0 : 0.78) * max(0.7, 1.0 - absRel * 0.11)
+                                let opacity = (appeared ? 1.0 : 0.0) * (absRel > 2.4 ? 0.0 : max(0.28, 1.0 - absRel * 0.28))
+                                let depthBlur = absRel > 0.55 ? min(2.2, absRel * 0.85) : 0
 
-                                    PanoramaCard(
-                                        app: app,
-                                        label: s.appName(app),
-                                        isCenter: absRel < 0.45,
-                                        shape: s.iconShape,
-                                        style: s.iconStyle,
-                                        accent: s.accentColor,
-                                        isDark: s.isDark,
-                                        onTap: { tapCard(index: i, id: id, total: n) },
-                                        onClose: {
-                                            withAnimation(.spring(response: 0.4, dampingFraction: 0.84)) {
-                                                s.closeAppCard(id)
-                                            }
+                                PanoramaCard(
+                                    app: app,
+                                    label: s.appName(app),
+                                    isCenter: absRel < 0.45,
+                                    shape: s.iconShape,
+                                    style: s.iconStyle,
+                                    accent: s.accentColor,
+                                    isDark: s.isDark,
+                                    onTap: { tapCard(index: i, id: id, total: n) },
+                                    onClose: {
+                                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                                        withAnimation(.spring(response: 0.4, dampingFraction: 0.84)) {
+                                            s.closeAppCard(id)
                                         }
-                                    )
-                                    .offset(x: x)
-                                    .scaleEffect(scale)
-                                    .rotation3DEffect(.degrees(-deg), axis: (x: 0, y: 1, z: 0), perspective: 0.45)
-                                    .opacity(opacity)
-                                    .zIndex(100 - absRel * 10)
-                                }
+                                    }
+                                )
+                                .offset(x: x)
+                                .scaleEffect(scale)
+                                .blur(radius: depthBlur)
+                                .rotation3DEffect(.degrees(-deg), axis: (x: 0, y: 1, z: 0), perspective: 0.42)
+                                .opacity(opacity)
+                                .zIndex(100 - absRel * 12)
                             }
                         }
-                        .frame(width: geo.size.width, height: geo.size.height)
-                        .contentShape(Rectangle())
-                        .simultaneousGesture(adaptiveRingDrag(width: geo.size.width, total: n))
                     }
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .contentShape(Rectangle())
+                    .simultaneousGesture(adaptiveRingDrag(width: geo.size.width, total: n))
                 }
-
-                // Barre inférieure compacte
-                HStack(spacing: 12) {
-                    Button {
-                        withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
-                            s.goHome()
-                        }
-                    } label: {
-                        Label(s.t("Accueil", "Home"), systemImage: "house.fill")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 22)
-                            .frame(height: 44)
-                            .background(s.accentColor, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-
-                    if !s.recentApps.isEmpty {
-                        Button {
-                            withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) {
-                                s.closeAllApps()
-                            }
-                        } label: {
-                            Image(systemName: "trash")
-                                .font(.system(size: 16, weight: .semibold))
-                                .frame(width: 44, height: 44)
-                                .background(Color.primary.opacity(0.12), in: Circle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.bottom, 34)
             }
         }
         .onAppear {
@@ -151,7 +118,7 @@ struct PanoramaView: View {
                 appeared = true
             }
         }
-        .animation(.easeInOut(duration: 0.16), value: speedBoost > 1.15)
+        .animation(.easeInOut(duration: 0.16), value: speedBoost > 1.25)
     }
 
     private func shortestWrappedDelta(index: Double, center: Double, total: Double) -> Double {
@@ -203,6 +170,7 @@ struct PanoramaView: View {
     private func tapCard(index i: Int, id: String, total: Int) {
         let rel = shortestWrappedDelta(index: Double(i), center: angle, total: Double(total))
         if abs(rel) < 0.45 {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
             withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
                 s.openApp(id)
             }
@@ -228,55 +196,114 @@ private struct PanoramaCard: View {
     @State private var dy: CGFloat = 0
 
     var body: some View {
-        let cardCorner = shape == .square ? 12.0 : 28.0
-        VStack(alignment: .leading) {
-            HStack {
-                Text(label)
-                    .font(.system(size: 15, weight: .semibold))
-                    .lineLimit(1)
-                Spacer()
-                Button(action: onClose) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 10, weight: .bold))
-                        .frame(width: 24, height: 24)
-                        .background(Color.primary.opacity(0.12), in: Circle())
-                }
-                .buttonStyle(.plain)
-            }
+        let cardCorner: CGFloat = shape == .square ? 18 : 32
+        let appC1 = Color(hex: app.c1)
+        let appC2 = Color(hex: app.c2)
 
-            Spacer()
-
-            ZStack {
-                let r = shape.radius(for: 68)
-                RoundedRectangle(cornerRadius: r, style: .continuous)
-                    .fill(
-                        style == .color
-                            ? AnyShapeStyle(LinearGradient(colors: [Color(hex: app.c1), Color(hex: app.c2)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                            : AnyShapeStyle(accent.opacity(0.22))
+        ZStack {
+            // 1. Fond opaque dégradé (empêche tout texte derrière de traverser)
+            RoundedRectangle(cornerRadius: cardCorner, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: isDark
+                            ? [Color(hex: "141a2a"), Color(hex: "0b0f18")]
+                            : [Color.white, Color(hex: "edf2f9")],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
                     )
-                    .frame(width: 68, height: 68)
-                Image(systemName: app.symbol)
-                    .font(.system(size: 30, weight: .medium))
-                    .foregroundStyle(style == .color ? .white : accent)
-            }
-            .frame(maxWidth: .infinity)
+                )
 
-            Spacer()
+            // 2. Halo lumineux aux couleurs de l'app
+            RoundedRectangle(cornerRadius: cardCorner, style: .continuous)
+                .fill(
+                    RadialGradient(
+                        colors: [
+                            appC1.opacity(isCenter ? (isDark ? 0.34 : 0.22) : (isDark ? 0.18 : 0.1)),
+                            Color.clear
+                        ],
+                        center: .center,
+                        startRadius: 10,
+                        endRadius: 155
+                    )
+                )
+
+            // 3. Contenu épuré de la carte (aucune croix parasite)
+            VStack(spacing: 0) {
+                HStack(spacing: 8) {
+                    RoundedRectangle(cornerRadius: shape == .square ? 4 : 7, style: .continuous)
+                        .fill(LinearGradient(colors: [appC1, appC2], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .frame(width: 22, height: 22)
+                        .overlay(
+                            Image(systemName: app.symbol)
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.white)
+                        )
+
+                    Text(label)
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .foregroundStyle(isDark ? .white : .black)
+                        .lineLimit(1)
+
+                    Spacer()
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, 18)
+
+                Spacer()
+
+                // Icône centrale élevée
+                ZStack {
+                    let r = shape.radius(for: 76)
+                    RoundedRectangle(cornerRadius: r, style: .continuous)
+                        .fill(
+                            style == .color
+                                ? AnyShapeStyle(LinearGradient(colors: [appC1, appC2], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                : AnyShapeStyle(accent.opacity(0.24))
+                        )
+                        .frame(width: 76, height: 76)
+                        .shadow(color: appC1.opacity(isCenter ? 0.45 : 0.18), radius: isCenter ? 18 : 8, y: 8)
+
+                    Image(systemName: app.symbol)
+                        .font(.system(size: 34, weight: .medium))
+                        .foregroundStyle(style == .color ? .white : accent)
+                }
+
+                Spacer()
+
+                // Barre d'aperçu minimaliste en bas de carte
+                VStack(spacing: 7) {
+                    Capsule()
+                        .fill((isDark ? Color.white : Color.black).opacity(0.12))
+                        .frame(width: 96, height: 6)
+                    Capsule()
+                        .fill((isDark ? Color.white : Color.black).opacity(0.07))
+                        .frame(width: 62, height: 5)
+                }
+                .padding(.bottom, 22)
+            }
         }
-        .padding(16)
-        .frame(width: 174, height: 288)
-        .background(
-            (isDark ? Color(hex: "101420") : Color.white).opacity(0.92),
-            in: RoundedRectangle(cornerRadius: cardCorner, style: .continuous)
-        )
+        .frame(width: 204, height: 342)
         .overlay(
             RoundedRectangle(cornerRadius: cardCorner, style: .continuous)
-                .stroke(isCenter ? accent : Color.primary.opacity(0.18), lineWidth: isCenter ? 2.2 : 1)
+                .stroke(
+                    LinearGradient(
+                        colors: isCenter
+                            ? [Color.white.opacity(isDark ? 0.45 : 0.9), appC1.opacity(0.65), Color.white.opacity(isDark ? 0.12 : 0.35)]
+                            : [Color.white.opacity(isDark ? 0.18 : 0.6), Color.clear],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: isCenter ? 1.6 : 1
+                )
         )
-        .shadow(color: isCenter ? accent.opacity(0.32) : .black.opacity(0.42), radius: 22, y: 12)
+        .shadow(
+            color: isCenter ? appC1.opacity(isDark ? 0.28 : 0.22) : .black.opacity(isDark ? 0.55 : 0.18),
+            radius: isCenter ? 28 : 16,
+            y: isCenter ? 16 : 10
+        )
         .offset(y: dy)
         .opacity(dy < 0 ? max(0, 1 + Double(dy) / 280) : 1)
-        .contentShape(Rectangle())
+        .contentShape(RoundedRectangle(cornerRadius: cardCorner, style: .continuous))
         .onTapGesture(perform: onTap)
         .gesture(
             DragGesture(minimumDistance: 12)
@@ -287,8 +314,8 @@ private struct PanoramaCard: View {
                     }
                 }
                 .onEnded { v in
-                    if v.translation.height < -100 {
-                        withAnimation(.easeIn(duration: 0.18)) { dy = -480 }
+                    if v.translation.height < -95 {
+                        withAnimation(.easeIn(duration: 0.18)) { dy = -520 }
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.17) {
                             onClose()
                         }
@@ -300,31 +327,51 @@ private struct PanoramaCard: View {
     }
 }
 
-/// Déclencheur signature XOS : le "Coin X"
-/// Un petit angle lumineux discret dans le coin inférieur droit (aucune barre iOS, aucun trio de boutons Android).
-/// - Tap simple : ouvre / ferme le X-Panorama 3D
-/// - Glisser vers le haut / gauche (ou double-tap) : retour direct à l'accueil
+/// Déclencheur signature XOS : le SEUL bouton qui pilote toutes les pages
+/// - Toucher (1 tap) : ouvre / ferme X-Panorama 3D
+/// - Double toucher : retour direct à l'Accueil
+/// - Glisser vers le haut : ferme l'app active (ou TOUT fermer si X-Panorama est ouvert)
+/// - Glisser vers la gauche (ou diagonale) : retour à l'Accueil
+/// - Glisser vers la droite : bascule vers l'app précédente
+/// - Appui long : verrouille l'écran
 struct XCornerTrigger: View {
     @EnvironmentObject var s: XOSState
     @State private var pressed = false
+    @State private var dragOffset: CGSize = .zero
 
     var body: some View {
         ZStack {
-            // Petit angle L arrondi lumineux aux couleurs du thème
+            Circle()
+                .fill(.ultraThinMaterial)
+                .frame(width: 50, height: 50)
+                .overlay(
+                    Circle()
+                        .stroke(
+                            s.showPano ? s.accentColor.opacity(0.65) : Color.white.opacity(s.isDark ? 0.18 : 0.4),
+                            lineWidth: 1
+                        )
+                )
+                .shadow(color: s.accentColor.opacity(pressed ? 0.5 : 0.25), radius: pressed ? 16 : 8)
+
             XCornerShape()
-                .stroke(s.accentColor, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
-                .frame(width: 28, height: 28)
-                .shadow(color: s.accentColor.opacity(0.55), radius: pressed ? 12 : 6)
+                .stroke(
+                    s.accentColor,
+                    style: StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round)
+                )
+                .frame(width: 22, height: 22)
         }
-        .frame(width: 56, height: 56)
+        .offset(x: dragOffset.width * 0.22, y: dragOffset.height * 0.22)
+        .scaleEffect(pressed ? 0.88 : 1.0)
+        .frame(width: 58, height: 58)
         .contentShape(Rectangle())
-        .scaleEffect(pressed ? 0.86 : 1.0)
         .onTapGesture(count: 2) {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
             withAnimation(.spring(response: 0.36, dampingFraction: 0.84)) {
                 s.goHome()
             }
         }
         .onTapGesture(count: 1) {
+            UIImpactFeedbackGenerator(style: .soft).impactOccurred()
             withAnimation(.spring(response: 0.4, dampingFraction: 0.82)) {
                 if s.showPano {
                     s.closePano()
@@ -333,19 +380,56 @@ struct XCornerTrigger: View {
                 }
             }
         }
+        .onLongPressGesture(minimumDuration: 0.48) {
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) {
+                s.lock()
+            }
+        }
         .gesture(
             DragGesture(minimumDistance: 16)
-                .onChanged { _ in pressed = true }
+                .onChanged { v in
+                    pressed = true
+                    dragOffset = v.translation
+                }
                 .onEnded { v in
+                    let dx = v.translation.width
+                    let dy = v.translation.height
                     pressed = false
-                    if v.translation.height < -35 || v.translation.width < -35 {
+                    dragOffset = .zero
+
+                    if dy < -42 && abs(dy) >= abs(dx) {
+                        // Glisser vers le haut
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                         withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) {
+                            if s.showPano {
+                                s.closeAllApps()
+                            } else if let active = s.openAppID {
+                                s.closeAppCard(active)
+                            } else {
+                                s.goHome()
+                            }
+                        }
+                    } else if dx < -38 && abs(dx) > abs(dy) {
+                        // Glisser vers la gauche -> Accueil
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        withAnimation(.spring(response: 0.36, dampingFraction: 0.84)) {
                             s.goHome()
+                        }
+                    } else if dx > 38 && abs(dx) > abs(dy) {
+                        // Glisser vers la droite -> app précédente
+                        if s.recentApps.count >= 2 {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            let nextID = s.openAppID == s.recentApps[0] ? s.recentApps[1] : s.recentApps[0]
+                            withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
+                                s.openApp(nextID)
+                            }
                         }
                     }
                 }
         )
-        .animation(.spring(response: 0.25, dampingFraction: 0.7), value: pressed)
+        .animation(.spring(response: 0.25, dampingFraction: 0.72), value: pressed)
+        .animation(.spring(response: 0.25, dampingFraction: 0.78), value: dragOffset)
     }
 }
 
@@ -354,7 +438,7 @@ private struct XCornerShape: Shape {
         var p = Path()
         let w = rect.width
         let h = rect.height
-        let r: CGFloat = 10
+        let r: CGFloat = 8
         p.move(to: CGPoint(x: 0, y: h))
         p.addLine(to: CGPoint(x: w - r, y: h))
         p.addQuadCurve(to: CGPoint(x: w, y: h - r), control: CGPoint(x: w, y: h))

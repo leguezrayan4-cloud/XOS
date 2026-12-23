@@ -33,6 +33,12 @@ struct RootView: View {
                     } else if s.openAppID == "clock" {
                         ClockView()
                             .transition(.move(edge: .trailing).combined(with: .opacity))
+                    } else if s.openAppID == "calculator" {
+                        CalculatorView()
+                            .transition(.move(edge: .trailing).combined(with: .opacity))
+                    } else if s.openAppID == "xai" {
+                        XAIView()
+                            .transition(.move(edge: .trailing).combined(with: .opacity))
                     } else if let appID = s.openAppID, let app = xBaseApps.first(where: { $0.id == appID }) {
                         // Vue temporaire d'application en attendant les étapes suivantes
                         VStack(spacing: 18) {
@@ -60,13 +66,6 @@ struct RootView: View {
                             Text(s.appName(app))
                                 .font(.system(size: 28, weight: .light))
 
-                            if app.id == "system" {
-                                Button(s.t("Verrouiller", "Lock")) { s.lock() }
-                                    .buttonStyle(.borderedProminent)
-                                    .tint(s.accentColor)
-                                    .padding(.top, 8)
-                            }
-
                             Spacer()
                         }
                         .transition(.scale(scale: 0.94).combined(with: .opacity))
@@ -83,7 +82,7 @@ struct RootView: View {
                     }
 
                     // Déclencheur signature "Coin X" en bas à droite
-                    if !s.showPano && !s.showCC {
+                    if !s.showCC && !s.showNC {
                         VStack {
                             Spacer()
                             HStack {
@@ -97,7 +96,14 @@ struct RootView: View {
                         .transition(.scale(scale: 0.7).combined(with: .opacity))
                     }
 
-                    // Centre de contrôle (glisser depuis le haut)
+                    // Centre de notifications (glisser depuis le haut gauche/centre)
+                    if s.showNC {
+                        NotificationCenterView()
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                            .zIndex(38)
+                    }
+
+                    // Centre de contrôle (glisser depuis le haut droit)
                     if s.showCC {
                         ControlCenterView()
                             .transition(.move(edge: .top).combined(with: .opacity))
@@ -109,9 +115,14 @@ struct RootView: View {
                         .onEnded { v in
                             let dy = v.translation.height
                             let dx = v.translation.width
-                            if !s.showCC && v.startLocation.y < 90 && dy > 65 && abs(dy) > abs(dx) {
+                            let screenW = UIScreen.main.bounds.width
+                            if !s.showCC && !s.showNC && v.startLocation.y < 90 && dy > 65 && abs(dy) > abs(dx) {
                                 withAnimation(.spring(response: 0.38, dampingFraction: 0.88)) {
-                                    s.showCC = true
+                                    if v.startLocation.x > screenW * 0.55 {
+                                        s.showCC = true
+                                    } else {
+                                        s.showNC = true
+                                    }
                                 }
                             }
                         }
@@ -127,57 +138,24 @@ struct RootView: View {
                     .ignoresSafeArea()
             }
 
-            // Bannière de notification XOS (hook léger — système complet à l'étape 11)
+            // Bannière dynamique XOS (pilule -> carte glassmorphism)
             if let banner = s.activeBanner {
                 VStack {
-                    HStack(spacing: 12) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(s.accentColor.opacity(0.22))
-                                .frame(width: 40, height: 40)
-                            Image(systemName: banner.symbol)
-                                .font(.system(size: 18, weight: .semibold))
-                                .foregroundStyle(s.accentColor)
-                        }
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(banner.title)
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.primary)
-                            Text(banner.message)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Button {
-                            s.dismissXOSNotification()
-                        } label: {
-                            Image(systemName: "xmark")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(.secondary)
-                                .padding(6)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .padding(14)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 22, style: .continuous)
-                            .stroke(s.isDark ? Color.white.opacity(0.16) : Color.black.opacity(0.08), lineWidth: 1)
-                    )
-                    .shadow(color: .black.opacity(0.28), radius: 18, x: 0, y: 8)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 10)
-                    .gesture(
-                        DragGesture(minimumDistance: 10)
-                            .onEnded { v in
-                                if v.translation.height < -20 {
-                                    s.dismissXOSNotification()
-                                }
+                    XOSDynamicBannerView(
+                        banner: banner,
+                        onTap: {
+                            if let nid = banner.notificationID {
+                                s.removeNotification(nid)
                             }
+                            s.dismissXOSNotification()
+                            if s.isUnlocked {
+                                s.openApp(banner.appID)
+                            }
+                        },
+                        onDismiss: {
+                            s.dismissXOSNotification()
+                        }
                     )
-                    .onTapGesture {
-                        s.dismissXOSNotification()
-                    }
                     Spacer()
                 }
                 .transition(.move(edge: .top).combined(with: .opacity))
@@ -195,8 +173,11 @@ struct RootView: View {
         .animation(.spring(response: 0.38, dampingFraction: 0.86), value: s.openAppID)
         .animation(.spring(response: 0.42, dampingFraction: 0.84), value: s.showPano)
         .animation(.spring(response: 0.38, dampingFraction: 0.88), value: s.showCC)
+        .animation(.spring(response: 0.38, dampingFraction: 0.88), value: s.showNC)
         .animation(.spring(response: 0.42, dampingFraction: 0.82), value: s.activeBanner?.id)
         .animation(.easeInOut(duration: 0.28), value: s.isDark)
+        .preferredColorScheme(s.isDark ? .dark : .light)
+        .environment(\.colorScheme, s.isDark ? .dark : .light)
     }
 
     private var bgColor: Color {

@@ -42,7 +42,8 @@ struct HomeView: View {
                                     shape: s.iconShape,
                                     style: s.iconStyle,
                                     accent: s.accentColor,
-                                    showLabel: s.showAppLabels
+                                    showLabel: s.showAppLabels,
+                                    badgeCount: s.badgeCount(for: app.id)
                                 )
                             }
                             .buttonStyle(.plain)
@@ -134,17 +135,32 @@ struct XOSAppIconTile: View {
     let style: XOSIconStyle
     let accent: Color
     let showLabel: Bool
+    var badgeCount: Int = 0
 
     var body: some View {
         let r = shape.radius(for: size)
         VStack(spacing: 6) {
-            ZStack {
-                iconBackground(radius: r)
-                Image(systemName: app.symbol)
-                    .font(.system(size: size * 0.4, weight: .medium))
-                    .foregroundStyle(iconForeground)
+            ZStack(alignment: .topTrailing) {
+                ZStack {
+                    iconBackground(radius: r)
+                    Image(systemName: app.symbol)
+                        .font(.system(size: size * 0.4, weight: .medium))
+                        .foregroundStyle(iconForeground)
+                }
+                .frame(width: size, height: size)
+
+                if badgeCount > 0 {
+                    Text(badgeCount > 99 ? "99+" : "\(badgeCount)")
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, badgeCount > 9 ? 6 : 0)
+                        .frame(minWidth: 20, minHeight: 20)
+                        .background(Color.red, in: Capsule())
+                        .overlay(Capsule().stroke(Color.black.opacity(0.18), lineWidth: 1))
+                        .offset(x: 6, y: -6)
+                        .transition(.scale(scale: 0.5).combined(with: .opacity))
+                }
             }
-            .frame(width: size, height: size)
 
             if showLabel {
                 Text(label)

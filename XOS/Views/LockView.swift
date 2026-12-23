@@ -22,14 +22,6 @@ struct LockView: View {
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
 
-            if s.torchOn {
-                RoundedRectangle(cornerRadius: 42)
-                    .stroke(Color.white.opacity(0.65), lineWidth: 16)
-                    .blur(radius: 18)
-                    .allowsHitTesting(false)
-                    .ignoresSafeArea()
-            }
-
             if showCameraOverlay {
                 CameraView(onClose: { showCameraOverlay = false }, onOpenPhotos: nil)
                     .transition(.move(edge: .trailing).combined(with: .opacity))
@@ -76,6 +68,16 @@ struct LockView: View {
                 }
             }
             .padding(.top, 92)
+
+            if !s.notifications.isEmpty {
+                ScrollView(showsIndicators: false) {
+                    XOSNotificationStackList(isLockScreen: true)
+                        .padding(.horizontal, 18)
+                        .padding(.top, 18)
+                        .padding(.bottom, 12)
+                }
+                .frame(maxHeight: 310)
+            }
 
             Spacer()
 
@@ -203,35 +205,6 @@ struct LockView: View {
             Spacer()
         }
         .padding(.bottom, 28)
-    }
-
-    // Aperçu minimaliste en attendant l'app Caméra
-    private var cameraPreviewPlaceholder: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            VStack(spacing: 16) {
-                Spacer()
-                Image(systemName: "camera.viewfinder")
-                    .font(.system(size: 56, weight: .ultraLight))
-                    .foregroundStyle(.white.opacity(0.75))
-                Text(s.t("Caméra", "Camera"))
-                    .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.6))
-                Spacer()
-                Button {
-                    showCameraOverlay = false
-                } label: {
-                    Text(s.t("Fermer", "Close"))
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 26)
-                        .padding(.vertical, 12)
-                        .background(Color.white.opacity(0.16), in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .padding(.bottom, 42)
-            }
-        }
     }
 
     private func attemptUnlock() {

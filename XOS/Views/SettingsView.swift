@@ -51,12 +51,14 @@ struct SettingsView: View {
                         appearanceCard
                         homeScreenCard
                         lockScreenCard
+                        notificationsCard
                         languageCard
                     }
                     .padding(.horizontal, 18)
                     .padding(.bottom, 36)
                 }
                 .scrollIndicators(.hidden)
+            .frame(maxWidth: .infinity)
             }
 
             if showLockEditor {
@@ -83,12 +85,15 @@ struct SettingsView: View {
                     .foregroundStyle(s.accentColor)
             }
 
-            HStack(spacing: 14) {
+            LazyVGrid(
+                columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4),
+                spacing: 12
+            ) {
                 ForEach(xBaseApps) { app in
                     XOSAppIconTile(
                         app: app,
                         label: s.appName(app),
-                        size: 52,
+                        size: 46,
                         shape: s.iconShape,
                         style: s.iconStyle,
                         accent: s.accentColor,
@@ -113,6 +118,7 @@ struct SettingsView: View {
             .padding(.top, 4)
         }
         .padding(18)
+        .frame(maxWidth: .infinity)
         .background(cardBackground, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(s.accentColor.opacity(0.35), lineWidth: 1))
     }
@@ -286,6 +292,68 @@ struct SettingsView: View {
         }
     }
 
+    // MARK: - Notifications
+    private var notificationsCard: some View {
+        settingsCard(title: s.t("Notifications", "Notifications"), icon: "bell.badge.fill") {
+            VStack(spacing: 12) {
+                Toggle(s.t("Bannières dynamiques", "Dynamic banners"), isOn: Binding(
+                    get: { s.notifBannersEnabled },
+                    set: { s.setNotifBanners($0) }
+                ))
+                .tint(s.accentColor)
+
+                Toggle(s.t("Badges sur les icônes", "App icon badges"), isOn: Binding(
+                    get: { s.notifBadgesEnabled },
+                    set: { s.setNotifBadges($0) }
+                ))
+                .tint(s.accentColor)
+
+                Toggle(s.t("Vibrations", "Haptics"), isOn: Binding(
+                    get: { s.notifHapticsEnabled },
+                    set: { s.setNotifHaptics($0) }
+                ))
+                .tint(s.accentColor)
+
+                Divider().opacity(0.2)
+
+                HStack(spacing: 10) {
+                    Button {
+                        s.showXOSNotification(
+                            title: s.t("Aperçu XOS", "XOS Preview"),
+                            message: s.t("Pilule dynamique et pile de notifications actives.", "Dynamic pill and notification stack active."),
+                            symbol: "bell.fill",
+                            appID: "settings"
+                        )
+                    } label: {
+                        Label(s.t("Tester", "Test"), systemImage: "play.fill")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 38)
+                            .background(s.accentColor, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+
+                    if !s.notifications.isEmpty {
+                        Button {
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                                s.clearAllNotifications()
+                            }
+                        } label: {
+                            Text("\(s.t("Effacer", "Clear")) (\(s.notifications.count))")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.primary)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 38)
+                                .background(Color.primary.opacity(0.08), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
     // MARK: - Langue
     private var languageCard: some View {
         settingsCard(title: s.t("Langue", "Language"), icon: "globe") {
@@ -438,6 +506,8 @@ struct SettingsView: View {
         } label: {
             Text(title)
                 .font(.caption.weight(.medium))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
                 .frame(maxWidth: .infinity)
                 .frame(height: 36)
                 .foregroundStyle(selected ? .white : .primary)
@@ -455,6 +525,8 @@ struct SettingsView: View {
         } label: {
             Text(title)
                 .font(.caption.weight(.medium))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
                 .frame(maxWidth: .infinity)
                 .frame(height: 36)
                 .foregroundStyle(selected ? .white : .primary)
@@ -497,6 +569,8 @@ struct SettingsView: View {
         } label: {
             Text(title)
                 .font(.caption.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
                 .frame(maxWidth: .infinity)
                 .frame(height: 40)
                 .foregroundStyle(selected ? .white : .primary)
