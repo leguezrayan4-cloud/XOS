@@ -13,53 +13,55 @@ struct RootView: View {
             } else if !s.isUnlocked {
                 LockView()
                     .transition(.opacity)
-            } else {
-                // Placeholder épuré en attendant l'étape 3 (Écran d'accueil)
+            } else if let appID = s.openAppID, let app = xBaseApps.first(where: { $0.id == appID }) {
+                // Vue temporaire d'application en attendant l'étape suivante (application par application)
                 VStack(spacing: 18) {
-                    Spacer()
-                    Image(systemName: "lock.open.fill")
-                        .font(.system(size: 46, weight: .light))
-                        .foregroundStyle(s.accentColor)
-                    Text(s.t("Déverrouillé", "Unlocked"))
-                        .font(.system(size: 26, weight: .light))
-
-                    HStack(spacing: 12) {
+                    HStack {
                         Button {
-                            withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) {
-                                s.lock()
+                            withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
+                                s.goHome()
                             }
                         } label: {
-                            Text(s.t("Verrouiller", "Lock"))
+                            Label(s.t("Accueil", "Home"), systemImage: "chevron.left")
                                 .font(.subheadline.weight(.medium))
-                                .padding(.horizontal, 22)
-                                .padding(.vertical, 12)
-                                .background(s.accentColor, in: Capsule())
-                                .foregroundStyle(.white)
-                        }
-                        .buttonStyle(.plain)
-
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.35)) {
-                                s.resetSetup()
-                            }
-                        } label: {
-                            Text(s.t("Démarrage", "Setup"))
-                                .font(.subheadline.weight(.medium))
-                                .padding(.horizontal, 22)
-                                .padding(.vertical, 12)
-                                .background(s.accentColor.opacity(0.16), in: Capsule())
                                 .foregroundStyle(s.accentColor)
                         }
                         .buttonStyle(.plain)
+                        Spacer()
                     }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 16)
+
+                    Spacer()
+
+                    Image(systemName: app.symbol)
+                        .font(.system(size: 52, weight: .light))
+                        .foregroundStyle(s.accentColor)
+                    Text(s.appName(app))
+                        .font(.system(size: 28, weight: .light))
+
+                    if app.id == "system" {
+                        HStack(spacing: 12) {
+                            Button(s.t("Verrouiller", "Lock")) { s.lock() }
+                                .buttonStyle(.borderedProminent)
+                                .tint(s.accentColor)
+                            Button(s.t("Démarrage", "Setup")) { s.resetSetup() }
+                                .buttonStyle(.bordered)
+                        }
+                        .padding(.top, 8)
+                    }
+
                     Spacer()
                 }
-                .padding()
-                .transition(.opacity)
+                .transition(.scale(scale: 0.96).combined(with: .opacity))
+            } else {
+                HomeView()
+                    .transition(.opacity)
             }
         }
         .animation(.spring(response: 0.42, dampingFraction: 0.86), value: s.setupDone)
         .animation(.spring(response: 0.42, dampingFraction: 0.86), value: s.isUnlocked)
+        .animation(.spring(response: 0.38, dampingFraction: 0.88), value: s.openAppID)
         .animation(.easeInOut(duration: 0.28), value: s.isDark)
     }
 
