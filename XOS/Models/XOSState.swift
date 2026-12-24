@@ -237,6 +237,11 @@ struct XOSCalcHistoryItem: Identifiable, Codable, Equatable {
 
 /// Moteur léger dédié au minuteur pour éviter de redessiner tout XOS chaque seconde
 final class XOSClockTicker: ObservableObject {
+    @Published var timerRemainingSeconds: Int = 300
+    @Published var timerRunning: Bool = false
+}
+
+final class XOSState: ObservableObject {
     // 5 moteurs indépendants XOS (architecture modulaire façon iOS)
     let themeEngine = XOSThemeEngine()
     let homeEngine = XOSHomeEngine()
@@ -252,9 +257,6 @@ final class XOSClockTicker: ObservableObject {
         get { clockTicker.timerRunning }
         set { clockTicker.timerRunning = newValue }
     }
-}
-
-final class XOSState: ObservableObject {
     @Published var setupDone: Bool
     @Published var isUnlocked: Bool = false
     @Published var unlockRequestID: Int = 0
@@ -347,8 +349,6 @@ final class XOSState: ObservableObject {
     @Published var worldClocks: [XOSWorldClock] = []
     @Published var alarms: [XOSAlarm] = []
     @Published var timerTotalSeconds: Int = 300
-    @Published var timerRemainingSeconds: Int = 300
-    @Published var timerRunning: Bool = false
     @Published var stopwatchElapsed: TimeInterval = 0
     @Published var stopwatchRunning: Bool = false
     @Published var stopwatchLaps: [TimeInterval] = []
