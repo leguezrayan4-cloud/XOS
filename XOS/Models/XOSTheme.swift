@@ -86,16 +86,10 @@ struct XOSSmokedCardModifier: ViewModifier {
                 )
             )
             .shadow(
-                color: accent.opacity((isDark ? 0.18 : 0.12) * glowIntensity),
-                radius: 16,
-                x: 4,
-                y: 8
-            )
-            .shadow(
-                color: Color.black.opacity(isDark ? 0.45 : 0.1),
-                radius: 14,
-                x: 0,
-                y: 6
+                color: isDark ? Color.black.opacity(0.38) : accent.opacity(0.12 * glowIntensity),
+                radius: 10,
+                x: 2,
+                y: 5
             )
     }
 }
@@ -182,7 +176,7 @@ struct XOSWallpaperBackground: View {
                         .frame(width: geo.size.width, height: geo.size.height)
                         .clipped()
                 }
-                .blur(radius: s.wallpaperBlur)
+                .blur(radius: s.wallpaperBlur > 0.5 ? s.wallpaperBlur : 0)
                 .overlay(Color.black.opacity(s.wallpaperDim))
             } else if mode == .gradient {
                 if customGrad {
@@ -191,7 +185,7 @@ struct XOSWallpaperBackground: View {
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
-                    .blur(radius: s.wallpaperBlur * 0.4)
+                    .blur(radius: s.wallpaperBlur > 0.5 ? s.wallpaperBlur * 0.4 : 0)
                     .overlay(Color.black.opacity(s.wallpaperDim * 0.5))
                 } else {
                     let g = xWallpaperGradients[max(0, min(gradIndex, xWallpaperGradients.count - 1))]
@@ -200,7 +194,7 @@ struct XOSWallpaperBackground: View {
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
-                    .blur(radius: s.wallpaperBlur * 0.4)
+                    .blur(radius: s.wallpaperBlur > 0.5 ? s.wallpaperBlur * 0.4 : 0)
                     .overlay(
                         RadialGradient(
                             colors: [s.accentColor.opacity(0.18), Color.clear],

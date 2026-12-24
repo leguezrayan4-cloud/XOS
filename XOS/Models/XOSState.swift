@@ -348,6 +348,8 @@ final class XOSState: ObservableObject {
 
     // Cache mémoire des captures d'écran exactes des apps (sélecteur fluide 60/120fps)
     var appSnapshots: [String: UIImage] = [:]
+    // Cache mémoire des photos / fonds d'écran (évite de relire le disque à chaque image)
+    private let photoImageCache = NSCache<NSString, UIImage>()
 
     // Calculatrice XOS (historique local)
     @Published var calcHistory: [XOSCalcHistoryItem] = []
@@ -553,7 +555,7 @@ final class XOSState: ObservableObject {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         guard let window = scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? scenes.flatMap(\.windows).first else { return }
         let format = UIGraphicsImageRendererFormat()
-        format.scale = min(UIScreen.main.scale, 2.0)
+        format.scale = 1.0
         format.opaque = true
         let renderer = UIGraphicsImageRenderer(bounds: window.bounds, format: format)
         let img = renderer.image { _ in
@@ -753,15 +755,21 @@ final class XOSState: ObservableObject {
                 flashUsed: flash,
                 filterName: filter
             )
+            photoImageCache.setObject(image, forKey: filename as NSString)
             photos.insert(item, at: 0)
             persistPhotosMeta()
         }
     }
 
     func loadPhotoImage(_ filename: String) -> UIImage? {
+        let key = filename as NSString
+        if let cached = photoImageCache.object(forKey: key) {
+            return cached
+        }
         let url = photosDirectory.appendingPathComponent(filename)
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return UIImage(data: data)
+        guard let data = try? Data(contentsOf: url), let img = UIImage(data: data) else { return nil }
+        photoImageCache.setObject(img, forKey: key)
+        return img
     }
 
     func togglePhotoFavorite(_ id: UUID) {
@@ -779,6 +787,7 @@ final class XOSState: ObservableObject {
     func deletePhoto(_ id: UUID) {
         guard let idx = photos.firstIndex(where: { $0.id == id }) else { return }
         let file = photos[idx].filename
+        photoImageCache.removeObject(forKey: file as NSString)
         let url = photosDirectory.appendingPathComponent(file)
         try? FileManager.default.removeItem(at: url)
         let deletedID = photos[idx].id
@@ -816,6 +825,7 @@ final class XOSState: ObservableObject {
             flashUsed: false,
             filterName: "Import"
         )
+        photoImageCache.setObject(image, forKey: filename as NSString)
         photos.insert(item, at: 0)
         persistPhotosMeta()
         return id
@@ -1672,5 +1682,55 @@ extension Color {
             return "38bdf8"
         }
         return String(format: "%02x%02x%02x", Int(round(r * 255)), Int(round(g * 255)), Int(round(b * 255)))
+    }
+}
+
+
+enum XOSFormatters {
+    private static var cache: [String: DateFormatter] = [:]
+    static func string(_ date: Date, format: String, localeID: String) -> String {
+        let key = "\(localeID)|\(format)"
+        let f: DateFormatter
+        if let existing = cache[key] {
+            f = existing
+        } else {
+            let nf = DateFormatter()
+            nf.locale = Locale(identifier: localeID)
+            nf.dateFormat = format
+            cache[key] = nf
+            f = nf
+        }
+        return f.string(from: date)
+    }
+
+    static func fullDate(_ date: Date, localeID: String) -> String {
+        let key = "\(localeID)|fullDate"
+        let f: DateFormatter
+        if let existing = cache[key] {
+            f = existing
+        } else {
+            let nf = DateFormatter()
+            nf.locale = Locale(identifier: localeID)
+            nf.dateStyle = .full
+            cache[key] = nf
+            f = nf
+        }
+        return f.string(from: date).capitalized
+    }
+
+    static func shortDateTime(_ date: Date, localeID: String) -> String {
+        let key = "\(localeID)|shortDateTime"
+        let f: DateFormatter
+        if let existing = cache[key] {
+            f = existing
+        } else {
+            let nf = DateFormatter()
+            nf.locale = Locale(identifier: localeID)
+            nf.dateStyle = .short
+            nf.timeStyle = .short
+            cache[key] = nf
+            f = nf
+        }
+        return f.string(from: date)
     }
 }
