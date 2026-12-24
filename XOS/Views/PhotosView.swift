@@ -234,7 +234,9 @@ struct PhotosView: View {
         } label: {
             Text(title)
                 .font(.caption.weight(.semibold))
-                .padding(.horizontal, 14)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(.horizontal, 12)
                 .frame(height: 32)
         }
         .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: s.accentColor, isPrimary: selected, corner: 12, sharp: 4))

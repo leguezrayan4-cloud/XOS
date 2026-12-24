@@ -14,6 +14,7 @@ struct PanoramaView: View {
     @State private var verticalOffsets: [String: CGFloat] = [:]
     @State private var dragAxis: Int = 0 // 0=libre, 1=horizontal, 2=vertical
     @State private var draggedID: String? = nil
+    @State private var isOpeningApp: Bool = false
 
     private var switcherApps: [XOSAppItem] {
         let lookup = Dictionary(uniqueKeysWithValues: xBaseApps.map { ($0.id, $0) })
@@ -79,7 +80,12 @@ struct PanoramaView: View {
                             .offset(x: rel * step, y: vy)
                             .zIndex(draggedID == app.id ? 20 : (isCentered ? 10 : Double(5 - min(4, Int(absRel)))))
                             .onTapGesture {
+                                guard !isOpeningApp else { return }
                                 if isCentered {
+                                    isOpeningApp = true
+                                    dragAxis = 0
+                                    draggedID = nil
+                                    verticalOffsets.removeAll()
                                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                                     withAnimation(.interactiveSpring(response: 0.32, dampingFraction: 0.88)) {
                                         s.openApp(app.id)
@@ -93,6 +99,7 @@ struct PanoramaView: View {
                             .gesture(
                                 DragGesture(minimumDistance: 6, coordinateSpace: .global)
                                     .onChanged { v in
+                                        guard !isOpeningApp else { return }
                                         if dragAxis == 0 {
                                             draggedID = app.id
                                             if abs(v.translation.height) > abs(v.translation.width) * 1.05 {
@@ -111,6 +118,7 @@ struct PanoramaView: View {
                                         }
                                     }
                                     .onEnded { v in
+                                        guard !isOpeningApp else { return }
                                         let axis = dragAxis
                                         dragAxis = 0
                                         draggedID = nil
@@ -180,6 +188,7 @@ struct PanoramaView: View {
             verticalOffsets.removeAll()
             dragAxis = 0
             draggedID = nil
+            isOpeningApp = false
         }
     }
 }
