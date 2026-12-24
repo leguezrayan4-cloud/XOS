@@ -261,12 +261,12 @@ struct HomeView: View {
                                     )
                                     Color.clear
                                         .onAppear {
-                                            if exact.midX >= -20 && exact.midX <= UIScreen.main.bounds.width + 20 {
+                                            if exact.midX >= -20 && exact.midX <= UIScreen.main.bounds.width + 20 && s.iconFrames[app.id] != exact {
                                                 s.iconFrames[app.id] = exact
                                             }
                                         }
                                         .onChange(of: exact) { rect in
-                                            if rect.midX >= -20 && rect.midX <= UIScreen.main.bounds.width + 20 {
+                                            if rect.midX >= -20 && rect.midX <= UIScreen.main.bounds.width + 20 && s.iconFrames[app.id] != rect {
                                                 s.iconFrames[app.id] = rect
                                             }
                                         }
@@ -725,32 +725,19 @@ struct HomeView: View {
                                     let f = ig.frame(in: .named("XOSRootSpace"))
                                     Color.clear
                                         .onAppear {
-                                            if f.width > 10 { s.iconFrames[app.id] = f }
+                                            if f.width > 10 && s.iconFrames[app.id] != f { s.iconFrames[app.id] = f }
                                         }
                                         .onChange(of: f) { rect in
-                                            if rect.width > 10 { s.iconFrames[app.id] = rect }
+                                            if rect.width > 10 && s.iconFrames[app.id] != rect { s.iconFrames[app.id] = rect }
                                         }
                                 }
                             )
                         }
                         .buttonStyle(.plain)
                         .frame(maxWidth: .infinity)
-                        .onDrag { () -> NSItemProvider in
-                            let payload: NSString = NSString(string: "dock:\(idx)")
-                            return NSItemProvider(object: payload)
-                        }
-                        .onDrop(of: [.text], isTargeted: nil) { providers in
-                            guard s.isHomeEditing, let p = providers.first else { return false }
-                            p.loadObject(ofClass: NSString.self) { obj, _ in
-                                guard let str = obj as? String else { return }
-                                DispatchQueue.main.async {
-                                    if str.hasPrefix("dock:"), let fromIdx = Int(str.dropFirst(5)) {
-                                        s.swapDockSlots(fromIdx, idx)
-                                    }
-                                }
-                            }
-                            return true
-                        }
+                        .modifier(DockEditDragDropModifier(enabled: s.isHomeEditing, dockIndex: idx) { fromIdx, toIdx in
+                            s.swapDockSlots(fromIdx, toIdx)
+                        })
                     }
                 }
             }
@@ -933,9 +920,7 @@ struct HomeView: View {
                             s.openApp("clock")
                         }
                     }
-                    .onLongPressGesture(minimumDuration: 0.5) {
-                        if !s.isHomeEditing { enterEditMode() }
-                    }
+
                 } else if wid == "battery" && s.showHomeBatteryWidget {
                     let level = currentBatteryPercent()
                     VStack(alignment: .leading, spacing: s.homeWidgetSize == .large ? 8 : 4) {
@@ -952,9 +937,7 @@ struct HomeView: View {
                     .padding(pad)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .xosCard(isDark: s.isDark, accent: s.accentColor, corner: corner, sharp: 5, glowIntensity: 0.75)
-                    .onLongPressGesture(minimumDuration: 0.5) {
-                        if !s.isHomeEditing { enterEditMode() }
-                    }
+
                 } else if wid == "timer" && s.showHomeTimerWidget {
                     HomeTimerWidgetCard(
                         ticker: s.clockTicker,
@@ -971,9 +954,7 @@ struct HomeView: View {
                             s.openApp("clock")
                         }
                     }
-                    .onLongPressGesture(minimumDuration: 0.5) {
-                        if !s.isHomeEditing { enterEditMode() }
-                    }
+
                 }
             }
         }
@@ -1124,5 +1105,34 @@ private struct HomeTimerWidgetCard: View {
         .padding(pad)
         .frame(maxWidth: .infinity, alignment: .leading)
         .xosCard(isDark: isDark, accent: accent, corner: corner, sharp: 5, glowIntensity: ticker.timerRunning ? 1.05 : 0.65)
+    }
+}
+
+/// N'active le glisser-déposer du Dock qu'en mode édition pour éviter tout freeze sur l'écran d'accueil.
+private struct DockEditDragDropModifier: ViewModifier {
+    let enabled: Bool
+    let dockIndex: Int
+    let onSwap: (Int, Int) -> Void
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if enabled {
+            content
+                .onDrag { () -> NSItemProvider in
+                    NSItemProvider(object: NSString(string: "dock:\(dockIndex)"))
+                }
+                .onDrop(of: [.text], isTargeted: nil) { providers in
+                    guard let p = providers.first else { return false }
+                    p.loadObject(ofClass: NSString.self) { obj, _ in
+                        guard let str = obj as? String, str.hasPrefix("dock:"), let fromIdx = Int(str.dropFirst(5)) else { return }
+                        DispatchQueue.main.async {
+                            onSwap(fromIdx, dockIndex)
+                        }
+                    }
+                    return true
+                }
+        } else {
+            content
+        }
     }
 }

@@ -208,6 +208,62 @@ struct SetupView: View {
                 }
             }
 
+            Spacer()
+
+            primaryButton(s.t("Continuer", "Continue")) {
+                withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
+                    step = 2
+                }
+            }
+        }
+    }
+
+    // MARK: - 2. Apparence
+    private var appearanceStep: some View {
+        VStack(spacing: 26) {
+            Spacer()
+
+            Text(s.t("Apparence", "Appearance"))
+                .font(.system(size: 32, weight: .light))
+
+            // Sombre / Clair
+            HStack(spacing: 14) {
+                themeModeCard(title: s.t("Sombre", "Dark"), icon: "moon.fill", selected: s.isDark) {
+                    s.isDark = true
+                }
+                themeModeCard(title: s.t("Clair", "Light"), icon: "sun.max.fill", selected: !s.isDark) {
+                    s.isDark = false
+                }
+            }
+            .padding(.horizontal, 24)
+
+            // Couleur d'accent
+            VStack(spacing: 12) {
+                Text(s.t("Couleur d’accent", "Accent color"))
+                    .font(.subheadline)
+                    .opacity(0.6)
+
+                HStack(spacing: 16) {
+                    ForEach(xAccents) { item in
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                s.accentIndex = item.id
+                            }
+                        } label: {
+                            Circle()
+                                .fill(item.color)
+                                .frame(width: 44, height: 44)
+                                .overlay(
+                                    Circle()
+                                        .stroke(Color.primary, lineWidth: s.accentIndex == item.id ? 2.5 : 0)
+                                        .padding(-4)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
             VStack(spacing: 10) {
                 Text(s.t("Dock (4 apps max)", "Dock (max 4 apps)"))
                     .font(.caption.weight(.semibold))

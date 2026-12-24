@@ -20,8 +20,12 @@ struct RootView: View {
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                XOSWallpaperBackground(isLockScreen: !s.isUnlocked)
-                    .blur(radius: (s.openAppID != nil && !s.showPano) ? 14 : 0)
+                if !s.setupDone || !s.isUnlocked || s.openAppID == nil {
+                    XOSWallpaperBackground(isLockScreen: !s.isUnlocked)
+                } else {
+                    XOSWallpaperBackground(isLockScreen: false)
+                        .blur(radius: 14)
+                }
 
                 if !s.setupDone {
                     SetupView()
@@ -451,7 +455,6 @@ private struct LiveAppTransformView<Content: View>: View {
             .scaleEffect(x: scaleX, y: scaleY)
             .offset(x: offX, y: offY)
             .opacity(isActive ? (isPanoOpen ? 0 : 1) : 0)
-            .animation(.interactiveSpring(response: 0.30, dampingFraction: 0.84), value: drag)
     }
 }
 
