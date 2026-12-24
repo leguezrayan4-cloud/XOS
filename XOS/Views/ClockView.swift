@@ -75,16 +75,7 @@ struct ClockView: View {
 
     private var topBar: some View {
         HStack {
-            Button {
-                withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
-                    s.goHome()
-                }
-            } label: {
-                Label(s.t("Accueil", "Home"), systemImage: "chevron.left")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(s.accentColor)
-            }
-            .buttonStyle(.plain)
+            Color.clear.frame(width: 34, height: 1)
 
             Spacer()
 

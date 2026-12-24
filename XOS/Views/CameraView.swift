@@ -43,6 +43,7 @@ struct CameraView: View {
     @StateObject private var model = XOSCameraModel()
 
     var onClose: () -> Void
+    var showCloseButton: Bool = true
     var onOpenPhotos: (() -> Void)? = nil
 
     @State private var showGrid = false
@@ -128,14 +129,16 @@ struct CameraView: View {
             VStack(spacing: 0) {
                 // Barre supérieure
                 HStack(spacing: 10) {
-                    Button(action: onClose) {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 40, height: 40)
-                            .background(Color.black.opacity(0.45), in: Circle())
+                    if showCloseButton {
+                        Button(action: onClose) {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 40, height: 40)
+                                .background(Color.black.opacity(0.45), in: Circle())
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
 
                     Spacer()
 

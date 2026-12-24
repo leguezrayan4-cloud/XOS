@@ -61,20 +61,7 @@ struct WeatherView: View {
 
     private var headerBar: some View {
         HStack {
-            Button {
-                withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
-                    s.goHome()
-                }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 15, weight: .semibold))
-                    Text(s.t("Accueil", "Home"))
-                        .font(.subheadline.weight(.medium))
-                }
-                .foregroundStyle(s.accentColor)
-            }
-            .buttonStyle(.plain)
+            Color.clear.frame(width: 34, height: 1)
 
             Spacer()
 

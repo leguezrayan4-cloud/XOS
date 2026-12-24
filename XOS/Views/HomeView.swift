@@ -179,7 +179,7 @@ struct HomeView: View {
             enterEditMode()
         }
         holdEditWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
     }
 
     private func cancelEditHold() {
@@ -236,6 +236,16 @@ struct HomeView: View {
                                 badgeCount: s.badgeCount(for: app.id)
                             )
                             .frame(height: cellHeight, alignment: .top)
+                            .background(
+                                GeometryReader { ig in
+                                    Color.clear.onAppear {
+                                        s.iconFrames[app.id] = ig.frame(in: .named("XOSRootSpace"))
+                                    }
+                                    .onChange(of: ig.frame(in: .named("XOSRootSpace"))) { rect in
+                                        s.iconFrames[app.id] = rect
+                                    }
+                                }
+                            )
                         }
                         .buttonStyle(.plain)
                     } else {
@@ -672,6 +682,21 @@ struct HomeView: View {
                             Image(systemName: "chevron.right").font(.caption2.weight(.bold))
                         }
                         .buttonStyle(.plain)
+
+                        Button {
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                                s.setHomeWidgets(
+                                    clock: wid == "clock" ? false : s.showHomeClockWidget,
+                                    battery: wid == "battery" ? false : s.showHomeBatteryWidget,
+                                    timer: wid == "timer" ? false : s.showHomeTimerWidget
+                                )
+                            }
+                        } label: {
+                            Image(systemName: "minus.circle.fill")
+                                .font(.caption2)
+                                .foregroundStyle(.red.opacity(0.85))
+                        }
+                        .buttonStyle(.plain)
                     }
                     .padding(.horizontal, 8)
                     .frame(height: 30)
@@ -716,6 +741,8 @@ struct HomeView: View {
                             Text(timeString(ctx.date))
                                 .font(.system(size: fontSize, weight: .semibold, design: .rounded))
                                 .monospacedDigit()
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.55)
                         }
                         .padding(pad)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -725,6 +752,9 @@ struct HomeView: View {
                         withAnimation(.spring(response: 0.34, dampingFraction: 0.88)) {
                             s.openApp("clock")
                         }
+                    }
+                    .onLongPressGesture(minimumDuration: 0.5) {
+                        if !s.isHomeEditing { enterEditMode() }
                     }
                 } else if wid == "battery" && s.showHomeBatteryWidget {
                     let level = currentBatteryPercent()
@@ -736,10 +766,15 @@ struct HomeView: View {
                         Text("\(level)%")
                             .font(.system(size: fontSize, weight: .semibold, design: .rounded))
                             .monospacedDigit()
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.55)
                     }
                     .padding(pad)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .xosCard(isDark: s.isDark, accent: s.accentColor, corner: corner, sharp: 5, glowIntensity: 0.75)
+                    .onLongPressGesture(minimumDuration: 0.5) {
+                        if !s.isHomeEditing { enterEditMode() }
+                    }
                 } else if wid == "timer" && s.showHomeTimerWidget {
                     HomeTimerWidgetCard(
                         ticker: s.clockTicker,
@@ -755,6 +790,9 @@ struct HomeView: View {
                         withAnimation(.spring(response: 0.34, dampingFraction: 0.88)) {
                             s.openApp("clock")
                         }
+                    }
+                    .onLongPressGesture(minimumDuration: 0.5) {
+                        if !s.isHomeEditing { enterEditMode() }
                     }
                 }
             }
@@ -900,6 +938,8 @@ private struct HomeTimerWidgetCard: View {
             Text(String(format: "%02d:%02d", ticker.timerRemainingSeconds / 60, ticker.timerRemainingSeconds % 60))
                 .font(.system(size: fontSize, weight: .semibold, design: .rounded))
                 .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.55)
         }
         .padding(pad)
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -55,18 +55,6 @@ struct BrowserView: View {
 
     private var topBar: some View {
         HStack(spacing: 8) {
-            Button {
-                withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
-                    s.goHome()
-                }
-            } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(s.accentColor)
-                    .frame(width: 34, height: 36)
-            }
-            .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: s.accentColor, corner: 12, sharp: 4))
-
             HStack(spacing: 6) {
                 Image(systemName: model.currentURLString.hasPrefix("https://") ? "lock.fill" : "magnifyingglass")
                     .font(.caption2)
