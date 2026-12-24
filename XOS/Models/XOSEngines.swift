@@ -79,6 +79,14 @@ enum XOSBiometrics {
             DispatchQueue.main.async { completion(false) }
             return
         }
+        // Protection anti-crash TCC : ne lance jamais Face ID sans NSFaceIDUsageDescription
+        if ctx.biometryType == .faceID {
+            let desc = Bundle.main.object(forInfoDictionaryKey: "NSFaceIDUsageDescription") as? String ?? ""
+            guard !desc.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                DispatchQueue.main.async { completion(false) }
+                return
+            }
+        }
         ctx.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: reason) { success, _ in
             DispatchQueue.main.async {
                 completion(success)
