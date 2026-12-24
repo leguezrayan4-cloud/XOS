@@ -45,7 +45,7 @@ struct RootView: View {
                             .padding(.top, 26)
                             .opacity(s.openAppID == nil ? 1 : 0.0)
                             .scaleEffect(s.openAppID == nil ? 1.0 : 0.90)
-                            .transition(.scale(scale: 0.88).combined(with: .opacity))
+                            .transition(.scale(scale: 0.80).combined(with: .opacity))
                             .allowsHitTesting(s.openAppID == nil && !s.showPano && !s.showCC && !s.showNC)
                             .zIndex(0)
 
@@ -226,7 +226,7 @@ struct RootView: View {
             .coordinateSpace(name: "XOSRootSpace")
         }
         .animation(.spring(response: 0.42, dampingFraction: 0.86), value: s.setupDone)
-        .animation(.spring(response: 0.42, dampingFraction: 0.86), value: s.isUnlocked)
+        .animation(.spring(response: 0.28, dampingFraction: 0.90), value: s.isUnlocked)
         .animation(.spring(response: 0.36, dampingFraction: 0.88), value: s.openAppID)
         .animation(.spring(response: 0.3, dampingFraction: 0.88), value: s.showPano)
         .animation(.spring(response: 0.28, dampingFraction: 0.9), value: s.showCC)
