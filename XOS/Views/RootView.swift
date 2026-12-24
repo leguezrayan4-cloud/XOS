@@ -93,7 +93,6 @@ struct RootView: View {
                     }
                     }
                     .scaleEffect(s.showPano && s.openAppID != nil ? 0.94 : 1)
-                    .blur(radius: s.showPano && s.openAppID != nil ? 1.2 : 0)
 
                     // Overlay X-Panorama 3D
                     if s.showPano {
@@ -233,12 +232,11 @@ struct RootView: View {
         }
         .animation(.spring(response: 0.42, dampingFraction: 0.86), value: s.setupDone)
         .animation(.spring(response: 0.42, dampingFraction: 0.86), value: s.isUnlocked)
-        .animation(.spring(response: 0.38, dampingFraction: 0.86), value: s.openAppID)
-        .animation(.spring(response: 0.42, dampingFraction: 0.84), value: s.showPano)
-        .animation(.spring(response: 0.38, dampingFraction: 0.88), value: s.showCC)
-        .animation(.spring(response: 0.38, dampingFraction: 0.88), value: s.showNC)
+        .animation(.spring(response: 0.3, dampingFraction: 0.88), value: s.openAppID)
+        .animation(.spring(response: 0.3, dampingFraction: 0.88), value: s.showPano)
+        .animation(.spring(response: 0.28, dampingFraction: 0.9), value: s.showCC)
+        .animation(.spring(response: 0.28, dampingFraction: 0.9), value: s.showNC)
         .animation(.spring(response: 0.42, dampingFraction: 0.82), value: s.activeBanner?.id)
-        .animation(.easeInOut(duration: 0.28), value: s.isDark)
         .persistentSystemOverlays(.hidden)
         .preferredColorScheme(s.isDark ? .dark : .light)
         .environment(\.colorScheme, s.isDark ? .dark : .light)

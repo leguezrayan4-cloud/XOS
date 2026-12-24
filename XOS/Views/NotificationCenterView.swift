@@ -524,16 +524,10 @@ struct NotificationCenterView: View {
     }
 
     private func ncTimeText(_ d: Date) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: s.language == .fr ? "fr_FR" : "en_US")
-        f.dateFormat = "HH:mm"
-        return f.string(from: d)
+        XOSFormatters.string(d, format: "HH:mm", localeID: s.language == .fr ? "fr_FR" : "en_US")
     }
 
     private func ncDateText(_ d: Date) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: s.language == .fr ? "fr_FR" : "en_US")
-        f.dateStyle = .full
-        return f.string(from: d).capitalized
+        XOSFormatters.fullDate(d, localeID: s.language == .fr ? "fr_FR" : "en_US")
     }
 }

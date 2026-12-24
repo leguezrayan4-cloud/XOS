@@ -634,11 +634,7 @@ struct HomeView: View {
     }
 
     private func layoutDateText(_ d: Date) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: s.language == .fr ? "fr_FR" : "en_US")
-        f.dateStyle = .short
-        f.timeStyle = .short
-        return f.string(from: d)
+        XOSFormatters.shortDateTime(d, localeID: s.language == .fr ? "fr_FR" : "en_US")
     }
 
     // MARK: - Widgets Style 1 avec taille réglable (Compact / Standard / Grand)
@@ -716,10 +712,7 @@ struct HomeView: View {
     }
 
     private func timeString(_ d: Date) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: s.language == .fr ? "fr_FR" : "en_US")
-        f.dateFormat = "HH:mm"
-        return f.string(from: d)
+        XOSFormatters.string(d, format: "HH:mm", localeID: s.language == .fr ? "fr_FR" : "en_US")
     }
 
     private func formatTimer(_ total: Int) -> String {

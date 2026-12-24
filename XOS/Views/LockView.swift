@@ -235,35 +235,23 @@ struct LockView: View {
         }
     }
 
-    private func locale() -> Locale {
-        Locale(identifier: s.language == .fr ? "fr_FR" : "en_US")
+    private var localeID: String {
+        s.language == .fr ? "fr_FR" : "en_US"
     }
 
     private func timeText(_ d: Date) -> String {
-        let f = DateFormatter()
-        f.locale = locale()
-        f.dateFormat = "HH:mm"
-        return f.string(from: d)
+        XOSFormatters.string(d, format: "HH:mm", localeID: localeID)
     }
 
     private func weekdayShort(_ d: Date) -> String {
-        let f = DateFormatter()
-        f.locale = locale()
-        f.dateFormat = "EEE"
-        return f.string(from: d).lowercased()
+        XOSFormatters.string(d, format: "EEE", localeID: localeID).lowercased()
     }
 
     private func dayNumber(_ d: Date) -> String {
-        let f = DateFormatter()
-        f.locale = locale()
-        f.dateFormat = "d"
-        return f.string(from: d)
+        XOSFormatters.string(d, format: "d", localeID: localeID)
     }
 
     private func monthShort(_ d: Date) -> String {
-        let f = DateFormatter()
-        f.locale = locale()
-        f.dateFormat = "MMM"
-        return f.string(from: d).lowercased()
+        XOSFormatters.string(d, format: "MMM", localeID: localeID).lowercased()
     }
 }
