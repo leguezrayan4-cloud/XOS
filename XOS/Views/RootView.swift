@@ -37,8 +37,8 @@ struct RootView: View {
                         // Écran d'accueil (toujours prêt derrière les apps ouvertes)
                         HomeView()
                             .padding(.top, 26)
-                            .opacity(s.openAppID == nil ? 1 : 0)
-                            .scaleEffect(s.openAppID == nil ? 1 : 0.94)
+                            .opacity(s.openAppID == nil ? 1 : 0.0)
+                            .scaleEffect(s.openAppID == nil ? 1.0 : 0.90)
                             .allowsHitTesting(s.openAppID == nil && !s.showPano && !s.showCC && !s.showNC)
                             .zIndex(0)
 
@@ -46,19 +46,38 @@ struct RootView: View {
                         ForEach(aliveAppIDs, id: \.self) { appID in
                             let isActive = s.openAppID == appID
                             let origin = s.iconFrames[appID]
+                            let hasOrigin = origin != nil && (origin?.width ?? 0) > 10
+                            let closedScaleX: CGFloat = {
+                                guard hasOrigin, let r = origin else { return 0.86 }
+                                return max(0.05, r.width / max(1, geo.size.width))
+                            }()
+                            let closedScaleY: CGFloat = {
+                                guard hasOrigin, let r = origin else { return 0.86 }
+                                return max(0.05, r.height / max(1, geo.size.height))
+                            }()
                             let targetOffset: CGSize = {
-                                guard let rect = origin else { return .zero }
+                                guard hasOrigin, let r = origin else { return .zero }
                                 return CGSize(
-                                    width: rect.midX - geo.size.width / 2,
-                                    height: rect.midY - geo.size.height / 2
+                                    width: r.midX - geo.size.width / 2,
+                                    height: r.midY - geo.size.height / 2
                                 )
                             }()
+                            let closedCorner: CGFloat = {
+                                guard hasOrigin, let r = origin else { return 36 }
+                                let iconR = s.iconShape.radius(for: r.width)
+                                return min(180, iconR / max(0.08, min(closedScaleX, closedScaleY)))
+                            }()
+                            let activeCorner: CGFloat = s.showPano ? 34 : 0
+
                             appView(for: appID)
                                 .padding(.top, 26)
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                                 .background(bgColor.ignoresSafeArea())
-                                .clipShape(RoundedRectangle(cornerRadius: isActive ? (s.showPano ? 34 : 0) : 26, style: .continuous))
-                                .scaleEffect(isActive ? (s.showPano ? 0.93 : 1.0) : 0.14)
+                                .clipShape(RoundedRectangle(cornerRadius: isActive ? activeCorner : closedCorner, style: .continuous))
+                                .scaleEffect(
+                                    x: isActive ? (s.showPano ? 0.93 : 1.0) : closedScaleX,
+                                    y: isActive ? (s.showPano ? 0.93 : 1.0) : closedScaleY
+                                )
                                 .offset(x: isActive ? 0 : targetOffset.width, y: isActive ? 0 : targetOffset.height)
                                 .opacity(isActive ? (s.showPano ? 0 : 1) : 0)
                                 .allowsHitTesting(isActive && !s.showPano && !s.showCC && !s.showNC)
@@ -183,7 +202,7 @@ struct RootView: View {
         }
         .animation(.spring(response: 0.42, dampingFraction: 0.86), value: s.setupDone)
         .animation(.spring(response: 0.42, dampingFraction: 0.86), value: s.isUnlocked)
-        .animation(.spring(response: 0.34, dampingFraction: 0.88), value: s.openAppID)
+        .animation(.spring(response: 0.36, dampingFraction: 0.88), value: s.openAppID)
         .animation(.spring(response: 0.3, dampingFraction: 0.88), value: s.showPano)
         .animation(.spring(response: 0.28, dampingFraction: 0.9), value: s.showCC)
         .animation(.spring(response: 0.28, dampingFraction: 0.9), value: s.showNC)

@@ -238,12 +238,24 @@ struct HomeView: View {
                             .frame(height: cellHeight, alignment: .top)
                             .background(
                                 GeometryReader { ig in
-                                    Color.clear.onAppear {
-                                        s.iconFrames[app.id] = ig.frame(in: .named("XOSRootSpace"))
-                                    }
-                                    .onChange(of: ig.frame(in: .named("XOSRootSpace"))) { rect in
-                                        s.iconFrames[app.id] = rect
-                                    }
+                                    let f = ig.frame(in: .named("XOSRootSpace"))
+                                    let exact = CGRect(
+                                        x: f.minX + max(0, (f.width - tileSize) / 2),
+                                        y: f.minY,
+                                        width: tileSize,
+                                        height: tileSize
+                                    )
+                                    Color.clear
+                                        .onAppear {
+                                            if exact.midX >= -20 && exact.midX <= UIScreen.main.bounds.width + 20 {
+                                                s.iconFrames[app.id] = exact
+                                            }
+                                        }
+                                        .onChange(of: exact) { rect in
+                                            if rect.midX >= -20 && rect.midX <= UIScreen.main.bounds.width + 20 {
+                                                s.iconFrames[app.id] = rect
+                                            }
+                                        }
                                 }
                             )
                         }
