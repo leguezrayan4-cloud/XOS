@@ -14,6 +14,7 @@ targets:
       properties:
         UILaunchScreen: {}
         NSCameraUsageDescription: "XOS utilise la caméra pour prendre des photos dans Photos de XOS."
+        NSFaceIDUsageDescription: "XOS utilise Face ID pour déverrouiller ton écran."
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
     settings:
@@ -24,4 +25,5 @@ targets:
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: ""
         INFOPLIST_KEY_NSCameraUsageDescription: "XOS utilise la caméra pour prendre des photos dans Photos de XOS."
+        INFOPLIST_KEY_NSFaceIDUsageDescription: "XOS utilise Face ID pour déverrouiller ton écran."
         INFOPLIST_KEY_CFBundleDisplayName: "XOS"
