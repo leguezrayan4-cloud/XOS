@@ -233,6 +233,54 @@ struct SettingsView: View {
 
     private var searchResultsContent: some View {
         VStack(spacing: 14) {
+            if matchesAny(["Profil", "Profile", "Compte", "Account", "Nom", "Photo", s.profileName]) {
+                Button {
+                    draftProfileName = s.profileName
+                    draftProfileSubtitle = s.profileSubtitle
+                    showProfileEditor = true
+                } label: {
+                    HStack(spacing: 14) {
+                        profileAvatarView(size: 48)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(s.profileName).font(.headline.weight(.semibold)).foregroundStyle(s.isDark ? .white : .black)
+                            Text(s.profileSubtitle).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    }
+                    .padding(12)
+                    .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 22, sharp: 6, glowIntensity: 0.78)
+                }
+                .buttonStyle(.plain)
+            }
+            if matchesAny(["Avion", "Airplane", "Wi-Fi", "Wifi", "Bluetooth", "Cellulaire", "Cellular", "5G", "Partage", "Hotspot", "Batterie", "Battery", "VPN", "Réseau", "Network"]) {
+                VStack(spacing: 0) {
+                    if matchesAny(["Avion", "Airplane", "Réseau", "Network"]) {
+                        toggleRow(icon: "airplane", title: s.t("Mode Avion", "Airplane Mode"), isOn: $s.airplaneOn)
+                    }
+                    if matchesAny(["Wi-Fi", "Wifi", "Réseau", "Network"]) {
+                        toggleRow(icon: "wifi", title: "Wi-Fi", status: s.wifiOn ? s.t("Activé", "On") : s.t("Non connecté", "Off"), isOn: $s.wifiOn)
+                    }
+                    if matchesAny(["Bluetooth", "Réseau", "Network"]) {
+                        toggleRow(icon: "dot.radiowaves.left.and.right", title: "Bluetooth", status: s.btOn ? s.t("Activé", "On") : s.t("Non connecté", "Off"), isOn: $s.btOn)
+                    }
+                    if matchesAny(["Cellulaire", "Cellular", "5G", "Réseau", "Network"]) {
+                        toggleRow(icon: "antenna.radiowaves.left.and.right", title: s.t("Données cellulaires", "Cellular"), status: s.fiveGOn ? "5G" : s.t("Non", "Off"), isOn: $s.fiveGOn)
+                    }
+                    if matchesAny(["Partage", "Hotspot", "Réseau", "Network"]) {
+                        toggleRow(icon: "personalhotspot", title: s.t("Partage de connexion", "Personal Hotspot"), status: s.hotspotOn ? s.t("Actif", "On") : s.t("Non", "Off"), isOn: Binding(get: { s.hotspotOn }, set: { s.setHotspot($0) }))
+                    }
+                    if matchesAny(["Batterie", "Battery"]) {
+                        infoRow(icon: "battery.100", title: s.t("Batterie", "Battery"), value: "\(batteryLevelText())%")
+                    }
+                    if matchesAny(["VPN", "Réseau", "Network"]) {
+                        toggleRow(icon: "network.badge.shield.half.filled", title: "VPN", isOn: Binding(get: { s.vpnOn }, set: { s.setVPN($0) }))
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 4)
+                .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 22, sharp: 6, glowIntensity: 0.72)
+            }
             if matchesAny(["Apparence", "Appearance", "Couleur", "Accent", "Sombre", "Clair", "Dark", "Light"]) { appearanceCard }
             if matchesAny(["Fond", "Wallpaper", "Dégradé", "Photo", "Flou"]) { wallpaperCard }
             if matchesAny(["Accueil", "Home", "Icône", "Grille", "Dock"]) { homeScreenCard }

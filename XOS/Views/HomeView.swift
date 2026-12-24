@@ -414,6 +414,15 @@ struct HomeView: View {
                             }
                             .rotationEffect(.degrees(wigglePhase ? (localIdx % 2 == 0 ? 1.8 : -1.8) : (localIdx % 2 == 0 ? -1.8 : 1.8)))
                             .contentShape(Rectangle())
+                            .onTapGesture {
+                                if let dockSel = selectedDockEditIndex, !id.hasPrefix("w:") {
+                                    XOSHaptics.medium()
+                                    withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
+                                        s.placeAppInDock(fromHomeSlot: globalSlot, toDockIndex: dockSel)
+                                        selectedDockEditIndex = nil
+                                    }
+                                }
+                            }
                             .gesture(
                                 DragGesture(minimumDistance: 2, coordinateSpace: .named("XOSHomeEditGrid"))
                                     .onChanged { value in
