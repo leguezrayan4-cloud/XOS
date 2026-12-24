@@ -13,6 +13,7 @@ struct LockView: View {
     @State private var authError: String? = nil
     @State private var showCameraOverlay = false
     @State private var unlockDragY: CGFloat = 0
+    @State private var isBiometricRunning = false
 
     var body: some View {
         ZStack {
@@ -217,14 +218,7 @@ struct LockView: View {
             if s.faceIDEnabled && XOSBiometrics.availableType() != .none {
                 let bioType = XOSBiometrics.availableType()
                 Button {
-                    XOSBiometrics.authenticate(reason: s.t("Déverrouiller XOS", "Unlock XOS")) { ok in
-                        if ok {
-                            passwordInput = ""
-                            authError = nil
-                            showAuth = false
-                            s.unlock()
-                        }
-                    }
+                    triggerBiometrics()
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: bioType == .faceID ? "faceid" : "touchid")
@@ -260,6 +254,27 @@ struct LockView: View {
         } else {
             authError = nil
             showAuth = true
+            // Déclenche Face ID automatiquement dès l'ouverture de l'écran de code (comme sur iOS)
+            if s.faceIDEnabled && XOSBiometrics.availableType() != .none {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                    guard showAuth else { return }
+                    triggerBiometrics()
+                }
+            }
+        }
+    }
+
+    private func triggerBiometrics() {
+        guard !isBiometricRunning, s.faceIDEnabled, XOSBiometrics.availableType() != .none else { return }
+        isBiometricRunning = true
+        XOSBiometrics.authenticate(reason: s.t("Déverrouiller XOS", "Unlock XOS")) { ok in
+            isBiometricRunning = false
+            if ok {
+                passwordInput = ""
+                authError = nil
+                showAuth = false
+                s.unlock()
+            }
         }
     }
 

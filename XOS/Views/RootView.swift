@@ -80,7 +80,14 @@ struct RootView: View {
                                 activeCorner: activeCorner,
                                 bgColor: bgColor
                             ) {
-                                appView(for: appID)
+                                XOSAppSnapshotHost(
+                                    appID: appID,
+                                    isDark: s.isDark,
+                                    bgColor: bgColor,
+                                    state: s
+                                ) {
+                                    appView(for: appID)
+                                }
                             }
                             .allowsHitTesting(isActive && !s.showPano && !s.showCC && !s.showNC)
                             .zIndex(isActive ? 5 : 1)
@@ -413,7 +420,6 @@ private struct LiveAppTransformView<Content: View>: View {
             : closedCorner
 
         content()
-            .padding(.top, 26)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(bgColor.ignoresSafeArea())
             .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
@@ -450,5 +456,56 @@ private struct XOSLiveTimerPill: View {
             .buttonStyle(.plain)
             .transition(.scale(scale: 0.7).combined(with: .opacity))
         }
+    }
+}
+
+/// Héberge chaque app dans son propre UIHostingController isolé et vivant en mémoire.
+/// La capture s'effectue uniquement sur sa vue locale (jamais sur UIWindow) :
+/// - Zéro bordure noire lors du dézoom Coin X
+/// - Zéro Coin X ni barre de statut dans l'aperçu
+/// - État complet conservé (scroll, onglets, saisies, page ouverte) à la réouverture
+private struct XOSAppSnapshotHost<Content: View>: UIViewControllerRepresentable {
+    let appID: String
+    let isDark: Bool
+    let bgColor: Color
+    let state: XOSState
+    @ViewBuilder let content: () -> Content
+
+    typealias HostedRoot = AnyView
+
+    private func makeHostedRoot() -> HostedRoot {
+        AnyView(
+            content()
+                .padding(.top, 26)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(bgColor.ignoresSafeArea())
+                .environmentObject(state)
+                .preferredColorScheme(isDark ? .dark : .light)
+                .environment(\.colorScheme, isDark ? .dark : .light)
+        )
+    }
+
+    private var uiBackgroundColor: UIColor {
+        isDark
+            ? UIColor(red: 7.0 / 255.0, green: 8.0 / 255.0, blue: 12.0 / 255.0, alpha: 1.0)
+            : UIColor(red: 244.0 / 255.0, green: 245.0 / 255.0, blue: 248.0 / 255.0, alpha: 1.0)
+    }
+
+    func makeUIViewController(context: Context) -> UIHostingController<HostedRoot> {
+        let vc = UIHostingController(rootView: makeHostedRoot())
+        vc.view.backgroundColor = uiBackgroundColor
+        vc.view.clipsToBounds = true
+        state.registerAppHostView(vc.view, for: appID)
+        return vc
+    }
+
+    func updateUIViewController(_ uiViewController: UIHostingController<HostedRoot>, context: Context) {
+        uiViewController.view.backgroundColor = uiBackgroundColor
+        uiViewController.overrideUserInterfaceStyle = isDark ? .dark : .light
+        state.registerAppHostView(uiViewController.view, for: appID)
+    }
+
+    static func dismantleUIViewController(_ uiViewController: UIHostingController<HostedRoot>, coordinator: ()) {
+        // Nettoyage automatique géré via WeakViewBox + closeAppCard/closeAllApps
     }
 }
