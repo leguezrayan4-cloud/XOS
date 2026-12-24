@@ -5,7 +5,7 @@ import PhotosUI
 /// Grandes cartes de réglages avec aperçu en direct en haut.
 /// Aucune option de réinitialisation du démarrage.
 private enum XOSSettingsPage: String, Identifiable {
-    case display, home, lock, notifications, panorama, general
+    case wifi, display, home, lock, notifications, panorama, general
     var id: String { rawValue }
 }
 
@@ -25,6 +25,9 @@ struct SettingsView: View {
     @State private var searchText = ""
     @State private var wallpaperTarget: XOSWallpaperTarget = .both
     @State private var pickedWallpaperItem: PhotosPickerItem? = nil
+    @State private var pendingWiFiNetwork: String? = nil
+    @State private var wifiPasswordDraft: String = ""
+    @State private var showWiFiPasswordAlert: Bool = false
 
     var body: some View {
         ZStack {
@@ -72,7 +75,7 @@ struct SettingsView: View {
                     }
                     .padding(.horizontal, 18)
                     .padding(.top, 4)
-                    .padding(.bottom, 92)
+                    .padding(.bottom, 110)
                 }
                 .scrollIndicators(.hidden)
                 .frame(maxWidth: .infinity)
@@ -98,8 +101,9 @@ struct SettingsView: View {
                     .padding(.horizontal, 16)
                     .frame(height: 46)
                     .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 22, sharp: 6, glowIntensity: 0.9)
-                    .padding(.horizontal, 18)
-                    .padding(.bottom, 14)
+                    .padding(.leading, 18)
+                    .padding(.trailing, 58)
+                    .padding(.bottom, 22)
                 }
             }
 
@@ -116,6 +120,22 @@ struct SettingsView: View {
                 .environmentObject(s)
                 .preferredColorScheme(s.isDark ? .dark : .light)
                 .environment(\.colorScheme, s.isDark ? .dark : .light)
+        }
+        .alert(pendingWiFiNetwork ?? "Wi-Fi", isPresented: $showWiFiPasswordAlert) {
+            SecureField(s.t("Mot de passe (simulé)", "Password (simulated)"), text: $wifiPasswordDraft)
+            Button(s.t("Annuler", "Cancel"), role: .cancel) {
+                wifiPasswordDraft = ""
+                pendingWiFiNetwork = nil
+            }
+            Button(s.t("Se connecter", "Join")) {
+                if let net = pendingWiFiNetwork {
+                    s.connectWiFi(net)
+                }
+                wifiPasswordDraft = ""
+                pendingWiFiNetwork = nil
+            }
+        } message: {
+            Text(s.t("Saisis n’importe quel mot de passe pour simuler la connexion à ce réseau.", "Enter any password to simulate joining this network."))
         }
     }
 
@@ -151,7 +171,12 @@ struct SettingsView: View {
             VStack(spacing: 0) {
                 toggleRow(icon: "airplane", title: s.t("Mode Avion", "Airplane Mode"), isOn: $s.airplaneOn)
                 rowDivider
-                toggleRow(icon: "wifi", title: "Wi-Fi", status: s.airplaneOn ? s.t("Désactivé", "Off") : (s.wifiOn ? s.t("Activé", "On") : s.t("Non connecté", "Off")), isOn: $s.wifiOn)
+                navRow(
+                    icon: "wifi",
+                    title: "Wi-Fi",
+                    status: s.airplaneOn ? s.t("Désactivé", "Off") : (s.wifiOn ? (s.connectedWiFiNetwork ?? s.t("Non connecté", "Not connected")) : s.t("Non", "Off")),
+                    page: .wifi
+                )
                 rowDivider
                 toggleRow(icon: "dot.radiowaves.left.and.right", title: "Bluetooth", status: s.btOn ? s.t("Activé", "On") : s.t("Non connecté", "Off"), isOn: $s.btOn)
                 rowDivider
@@ -189,6 +214,8 @@ struct SettingsView: View {
     @ViewBuilder
     private func subPageContent(_ page: XOSSettingsPage) -> some View {
         switch page {
+        case .wifi:
+            wifiSubPage
         case .display:
             livePreviewCard
             appearanceCard
@@ -409,12 +436,18 @@ struct SettingsView: View {
         .frame(minHeight: 46)
     }
 
-    private func navRow(icon: String, title: String, page: XOSSettingsPage) -> some View {
+    private func navRow(icon: String, title: String, status: String? = nil, page: XOSSettingsPage) -> some View {
         Button { activePage = page } label: {
             HStack(spacing: 12) {
                 iconBadge(icon)
                 Text(title).font(.subheadline.weight(.medium)).foregroundStyle(s.isDark ? .white : .black)
                 Spacer()
+                if let status {
+                    Text(status)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
                 Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             }
             .frame(minHeight: 46)
@@ -425,6 +458,7 @@ struct SettingsView: View {
 
     private func pageTitle(for page: XOSSettingsPage?) -> String {
         switch page {
+        case .wifi: return "Wi-Fi"
         case .display: return s.t("Affichage", "Display")
         case .home: return s.t("Accueil", "Home")
         case .lock: return s.t("Verrouillage", "Lock Screen")
@@ -439,6 +473,164 @@ struct SettingsView: View {
         UIDevice.current.isBatteryMonitoringEnabled = true
         let raw = UIDevice.current.batteryLevel
         return raw < 0 ? 100 : max(0, min(100, Int((raw * 100).rounded())))
+    }
+
+
+    // MARK: - Sous-page Wi-Fi (inspirée de l'image 2, simulation réseau XOS)
+    private var wifiSubPage: some View {
+        let simulatedOther: [(name: String, locked: Bool)] = [
+            ("XOS_Fiber_Pro", true),
+            ("Box_Studio_5G", true),
+            ("Café_XOS_Free", false)
+        ]
+        return VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 12) {
+                    Image(systemName: "wifi")
+                        .font(.system(size: 24, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 48, height: 48)
+                        .background(s.accentColor.opacity(0.92), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    Spacer()
+                }
+                Text("Wi-Fi")
+                    .font(.title2.weight(.bold))
+                Text(s.t(
+                    "Connecte-toi à un réseau simulé XOS. Si le Wi-Fi est déconnecté et les données cellulaires coupées, le Navigateur affichera « Aucune connexion ».",
+                    "Connect to a simulated XOS network. If Wi-Fi is disconnected and cellular is off, Browser will show No Connection."
+                ))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+                Divider().opacity(0.35)
+
+                HStack {
+                    Text("Wi-Fi").font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Toggle("", isOn: $s.wifiOn)
+                        .labelsHidden()
+                        .tint(s.accentColor)
+                        .onChange(of: s.wifiOn) { enabled in
+                            if !enabled { s.disconnectWiFi() }
+                        }
+                }
+
+                if s.wifiOn, let active = s.connectedWiFiNetwork {
+                    Divider().opacity(0.35)
+                    HStack(spacing: 10) {
+                        Image(systemName: "checkmark")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(s.accentColor)
+                        Text(active)
+                            .font(.subheadline.weight(.medium))
+                            .lineLimit(1)
+                        Spacer()
+                        Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.secondary)
+                        Image(systemName: "wifi").font(.caption).foregroundStyle(.secondary)
+                        Button {
+                            s.forgetWiFi(active)
+                        } label: {
+                            Image(systemName: "info.circle")
+                                .font(.subheadline)
+                                .foregroundStyle(s.accentColor)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .frame(minHeight: 34)
+                }
+            }
+            .padding(16)
+            .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 24, sharp: 6, glowIntensity: 0.78)
+
+            if s.wifiOn {
+                let known = s.knownWiFiNetworks.filter { $0 != s.connectedWiFiNetwork }
+                if !known.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(s.t("Réseaux connus", "Known Networks"))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.leading, 8)
+                        VStack(spacing: 0) {
+                            ForEach(Array(known.enumerated()), id: \.element) { i, net in
+                                if i > 0 { Divider().padding(.leading, 14).opacity(0.35) }
+                                Button {
+                                    s.connectWiFi(net)
+                                } label: {
+                                    HStack(spacing: 10) {
+                                        Text(net).font(.subheadline).foregroundStyle(s.isDark ? .white : .black)
+                                        Spacer()
+                                        Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.secondary)
+                                        Image(systemName: "wifi").font(.caption).foregroundStyle(.secondary)
+                                        Button {
+                                            s.forgetWiFi(net)
+                                        } label: {
+                                            Image(systemName: "info.circle").foregroundStyle(s.accentColor)
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, 14)
+                        .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 20, sharp: 5, glowIntensity: 0.65)
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(s.t("Autres réseaux", "Other Networks"))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.leading, 8)
+                    VStack(spacing: 0) {
+                        let others = simulatedOther.filter { $0.name != s.connectedWiFiNetwork && !s.knownWiFiNetworks.contains($0.name) }
+                        ForEach(Array(others.enumerated()), id: \.element.name) { i, item in
+                            if i > 0 { Divider().padding(.leading, 14).opacity(0.35) }
+                            Button {
+                                if item.locked {
+                                    pendingWiFiNetwork = item.name
+                                    wifiPasswordDraft = ""
+                                    showWiFiPasswordAlert = true
+                                } else {
+                                    s.connectWiFi(item.name)
+                                }
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Text(item.name).font(.subheadline).foregroundStyle(s.isDark ? .white : .black)
+                                    Spacer()
+                                    if item.locked {
+                                        Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.secondary)
+                                    }
+                                    Image(systemName: "wifi").font(.caption).foregroundStyle(.secondary)
+                                }
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        if s.connectedWiFiNetwork != nil {
+                            Divider().padding(.leading, 14).opacity(0.35)
+                            Button {
+                                s.disconnectWiFi()
+                            } label: {
+                                HStack {
+                                    Text(s.t("Se déconnecter du Wi-Fi actuel", "Disconnect current Wi-Fi"))
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundStyle(.red)
+                                    Spacer()
+                                }
+                                .frame(minHeight: 44)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 20, sharp: 5, glowIntensity: 0.65)
+                }
+            }
+        }
     }
 
     // MARK: - Aperçu en direct

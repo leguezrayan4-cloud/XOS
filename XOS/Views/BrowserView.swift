@@ -28,7 +28,9 @@ struct BrowserView: View {
             }
 
             ZStack {
-                if model.hasLoadedPage {
+                if !s.hasInternetConnection {
+                    offlineView
+                } else if model.hasLoadedPage {
                     XOSWebView(model: model)
                         .ignoresSafeArea(edges: [])
                 } else {
@@ -51,6 +53,40 @@ struct BrowserView: View {
                 .preferredColorScheme(s.isDark ? .dark : .light)
                 .environment(\.colorScheme, s.isDark ? .dark : .light)
         }
+    }
+
+    private var offlineView: some View {
+        VStack(spacing: 16) {
+            Spacer()
+            Image(systemName: "wifi.slash")
+                .font(.system(size: 52, weight: .light))
+                .foregroundStyle(s.accentColor)
+            Text(s.t("Aucune connexion Internet", "No Internet Connection"))
+                .font(.title3.weight(.semibold))
+            Text(s.t(
+                "Connecte-toi à un réseau Wi-Fi ou active les données cellulaires dans Réglages pour accéder au navigateur.",
+                "Connect to a Wi-Fi network or turn on cellular data in Settings to use the browser."
+            ))
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 28)
+
+            Button {
+                s.openApp("settings")
+            } label: {
+                Text(s.t("Ouvrir les Réglages Wi-Fi", "Open Wi-Fi Settings"))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 22)
+                    .frame(height: 44)
+                    .background(s.accentColor, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 6)
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var topBar: some View {

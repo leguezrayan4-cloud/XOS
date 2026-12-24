@@ -96,6 +96,7 @@ struct RootView: View {
                                 ) {
                                     appView(for: appID)
                                 }
+                                .ignoresSafeArea()
                             }
                             .allowsHitTesting(isActive && !s.showPano && !s.showCC && !s.showNC)
                             .zIndex(isActive ? 5 : 1)
@@ -432,6 +433,7 @@ private struct LiveAppTransformView<Content: View>: View {
         content()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(bgColor.ignoresSafeArea())
+            .ignoresSafeArea()
             .clipShape(shape)
             .overlay(
                 shape.stroke(
@@ -507,7 +509,7 @@ private struct XOSAppSnapshotHost<Content: View>: UIViewControllerRepresentable 
     private func makeHostedRoot() -> HostedRoot {
         AnyView(
             content()
-                .padding(.top, 26)
+                .padding(.top, 52)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(bgColor.ignoresSafeArea())
                 .environmentObject(state)
