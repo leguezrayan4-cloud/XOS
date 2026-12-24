@@ -32,7 +32,6 @@ struct RootView: View {
                 } else if !s.isUnlocked {
                     LockView()
                         .transition(.opacity)
-                        .zIndex(0)
                 } else {
                     ZStack {
                         // Écran d'accueil (toujours prêt derrière les apps ouvertes)
@@ -44,7 +43,7 @@ struct RootView: View {
                             .zIndex(0)
 
                         // Apps ouvertes avec animation de zoom depuis l'icône d'origine
-                        ForEach(aliveAppIDs.filter { $0 == s.openAppID }, id: \.self) { appID in
+                        ForEach(aliveAppIDs, id: \.self) { appID in
                             let isActive = s.openAppID == appID
                             let origin = s.iconFrames[appID]
                             let hasOrigin = origin != nil && (origin?.width ?? 0) > 10
@@ -79,8 +78,7 @@ struct RootView: View {
                                 closedOffset: targetOffset,
                                 closedCorner: closedCorner,
                                 activeCorner: activeCorner,
-                                bgColor: bgColor,
-                                accentColor: s.accentColor
+                                bgColor: bgColor
                             ) {
                                 XOSAppSnapshotHost(
                                     appID: appID,
@@ -127,8 +125,6 @@ struct RootView: View {
 
                     }
                     .scaleEffect(1.0 - (s.showCC || s.showNC ? 0.03 : Double(topDragProgress) * 0.03))
-                    .transition(.opacity)
-                    .zIndex(1)
 
                     // Centre de notifications (hors scaleEffect : couvre 100 % des bords sans bande noire)
                     if s.showNC || (topDragKind == .nc && topDragProgress > 0.01) {
@@ -388,11 +384,7 @@ private struct XOSStatusBar: View {
 }
 
 
-/// Animation signature XOS ("carte de verre flottante") pilotée en direct en 2D par le Coin X :
-/// - Suivi libre simultané X et Y (pas bloqué sur un seul axe)
-/// - Inclinaison 3D douce selon la direction du doigt
-/// - Dégradé de coins arrondis asymétriques XOS + halo lumineux de la couleur d'accent
-/// - Retour élastique instantané si tu relâches avant d'ouvrir le sélecteur
+/// Applique le rétrécissement / glissement en direct du Coin X uniquement sur l'app active
 private struct LiveAppTransformView<Content: View>: View {
     @ObservedObject var tracker: XOSGestureTracker
     let isActive: Bool
@@ -403,26 +395,29 @@ private struct LiveAppTransformView<Content: View>: View {
     let closedCorner: CGFloat
     let activeCorner: CGFloat
     let bgColor: Color
-    let accentColor: Color
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         let drag = (isActive && !isPanoOpen) ? tracker.cornerDrag : .zero
-        let clampedY: CGFloat = drag.height < 0 ? drag.height : drag.height * 0.25
-        let dist = hypot(drag.width, clampedY)
-        let liftProgress = min(1.0, max(0.0, dist / 240.0))
+        let isVertical = drag.height < 0 && abs(drag.height) >= abs(drag.width) * 0.9
+        let isHorizontal = abs(drag.width) > abs(drag.height) * 1.1
+        let upProgress = isVertical ? min(1.0, max(0.0, -drag.height / 260.0)) : 0.0
 
-        // Échelle fluide basée sur la distance 2D réelle
-        let dynamicScale = max(0.58, 1.0 - liftProgress * 0.42)
-        let scaleX = isActive ? (isPanoOpen ? 0.90 : dynamicScale) : closedScaleX
-        let scaleY = isActive ? (isPanoOpen ? 0.90 : dynamicScale) : closedScaleY
-
-        // Déplacement magnétique 2D (suit le doigt sur les deux axes)
-        let offX = isActive ? drag.width * 0.52 : closedOffset.width
-        let offY = isActive ? clampedY * 0.42 : closedOffset.height
-
-        // Inclinaison 3D subtile signature XOS
-        let corner = isActive ? max(activeCorner, liftProgress * 36.0) : closedCorner
+        let scaleX = isActive
+            ? (isPanoOpen ? 0.93 : max(0.56, 1.0 - upProgress * 0.44))
+            : closedScaleX
+        let scaleY = isActive
+            ? (isPanoOpen ? 0.93 : max(0.56, 1.0 - upProgress * 0.44))
+            : closedScaleY
+        let offX = isActive
+            ? (isHorizontal ? drag.width * 0.42 : 0)
+            : closedOffset.width
+        let offY = isActive
+            ? (isVertical ? drag.height * 0.34 : 0)
+            : closedOffset.height
+        let corner = isActive
+            ? max(activeCorner, upProgress * 36.0)
+            : closedCorner
 
         content()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
