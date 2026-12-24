@@ -52,15 +52,15 @@ struct ControlCenterView: View {
                     .buttonStyle(.plain)
                 }
 
-                // Curseurs Luminosité & Volume
+                // Curseurs épais verticaux façon iOS (Luminosité & Volume)
                 if !isEditing {
-                    VStack(spacing: 10) {
-                        sliderPill(
+                    HStack(spacing: 12) {
+                        verticalControlBar(
                             icon: "sun.max.fill",
                             value: Binding(get: { s.brightness }, set: { s.setBrightness($0) }),
                             range: 0.05...1.0
                         )
-                        sliderPill(
+                        verticalControlBar(
                             icon: s.volume <= 0.01 ? "speaker.slash.fill" : "speaker.wave.2.fill",
                             value: Binding(get: { s.volume }, set: { s.setVolume($0) }),
                             range: 0.0...1.0
@@ -227,6 +227,45 @@ struct ControlCenterView: View {
         .padding(.horizontal, 14)
         .frame(height: 44)
         .background(Color.primary.opacity(0.08), in: Capsule())
+    }
+
+    private func verticalControlBar(icon: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {
+        let span = max(0.01, range.upperBound - range.lowerBound)
+        let norm = min(1.0, max(0.0, (value.wrappedValue - range.lowerBound) / span))
+        let pct = Int((value.wrappedValue * 100).rounded())
+
+        return GeometryReader { geo in
+            ZStack(alignment: .bottom) {
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(Color.primary.opacity(0.1))
+
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(Color.white.opacity(s.isDark ? 0.92 : 0.98))
+                    .frame(height: max(22, geo.size.height * CGFloat(norm)))
+
+                VStack(spacing: 4) {
+                    Spacer()
+                    Image(systemName: icon)
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(norm > 0.35 ? Color.black.opacity(0.75) : s.accentColor)
+                    Text("\(pct)%")
+                        .font(.caption2.weight(.bold))
+                        .monospacedDigit()
+                        .foregroundStyle(norm > 0.22 ? Color.black.opacity(0.72) : .primary)
+                }
+                .padding(.bottom, 12)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { v in
+                        let progress = 1.0 - min(1.0, max(0.0, v.location.y / max(1, geo.size.height)))
+                        value.wrappedValue = range.lowerBound + Double(progress) * span
+                    }
+            )
+        }
+        .frame(height: 126)
     }
 
     private func quickAppButton(icon: String, title: String, action: @escaping () -> Void) -> some View {

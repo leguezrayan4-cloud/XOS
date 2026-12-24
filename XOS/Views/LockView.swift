@@ -213,6 +213,33 @@ struct LockView: View {
                 }
             }
 
+            if s.faceIDEnabled && XOSBiometrics.availableType() != .none {
+                let bioType = XOSBiometrics.availableType()
+                Button {
+                    XOSBiometrics.authenticate(reason: s.t("Déverrouiller XOS", "Unlock XOS")) { ok in
+                        if ok {
+                            passwordInput = ""
+                            authError = nil
+                            showAuth = false
+                            s.unlock()
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: bioType == .faceID ? "faceid" : "touchid")
+                            .font(.subheadline.weight(.semibold))
+                        Text(bioType == .faceID ? "Face ID" : "Touch ID")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 22)
+                    .frame(height: 44)
+                    .background(s.accentColor.opacity(0.88), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 4)
+            }
+
             Button(s.t("Annuler", "Cancel")) {
                 passwordInput = ""
                 authError = nil

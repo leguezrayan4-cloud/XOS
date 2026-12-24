@@ -1,19 +1,19 @@
 import SwiftUI
 
-/// Nouveau sélecteur de pages XOS — Concept B ultra-fluide (Style 1 : verre fumé asymétrique)
-/// - Carrousel horizontal snapé façon iOS (60/120 fps, DragGesture + inertie)
-/// - Cartes agrandies (~72% de largeur × ~62% de hauteur)
+/// Sélecteur de pages XOS — Concept B refondu façon iOS
+/// - Cartes agrandies (~76 % de large × ~68 % de haut)
+/// - Gestes 100 % interruptibles pilotés en direct par le doigt (ressort natif + vélocité)
+/// - Tu peux monter une carte pour la fermer et la redescendre à mi-course pour annuler
 /// - Nom et icône affichés au-dessus de chaque carte
-/// - Glisser vers le haut sur n'importe quelle carte pour la fermer
-/// - Conserve l'état du mode édition de l'Accueil
+/// - Conserve le mode édition de l'Accueil
 struct PanoramaView: View {
     @EnvironmentObject var s: XOSState
 
     @State private var activeIndex: Int = 0
     @State private var horizontalDrag: CGFloat = 0
-    @State private var verticalDrag: CGFloat = 0
-    @State private var verticalDragIndex: Int? = nil
-    @State private var closingID: String? = nil
+    @State private var verticalOffsets: [String: CGFloat] = [:]
+    @State private var dragAxis: Int = 0 // 0=libre, 1=horizontal, 2=vertical
+    @State private var draggedID: String? = nil
 
     private var switcherApps: [XOSAppItem] {
         let lookup = Dictionary(uniqueKeysWithValues: xBaseApps.map { ($0.id, $0) })
@@ -22,9 +22,9 @@ struct PanoramaView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let cardW = geo.size.width * 0.72
-            let cardH = geo.size.height * 0.62
-            let spacing: CGFloat = 20
+            let cardW = geo.size.width * 0.76
+            let cardH = geo.size.height * 0.68
+            let spacing: CGFloat = 18
             let step = cardW + spacing
             let apps = switcherApps
 
@@ -33,7 +33,7 @@ struct PanoramaView: View {
                     .ignoresSafeArea()
                     .contentShape(Rectangle())
                     .onTapGesture {
-                        withAnimation(.interactiveSpring(response: 0.32, dampingFraction: 0.86)) {
+                        withAnimation(.interactiveSpring(response: 0.3, dampingFraction: 0.88)) {
                             s.closePano()
                         }
                     }
@@ -59,11 +59,11 @@ struct PanoramaView: View {
                         ForEach(Array(apps.enumerated()), id: \.element.id) { idx, app in
                             let rel = CGFloat(idx - activeIndex) + (horizontalDrag / max(1, step))
                             let absRel = abs(rel)
-                            let isClosing = closingID == app.id
-                            let scale = max(0.84, 1.0 - absRel * 0.09)
-                            let alpha = max(0.45, 1.0 - Double(absRel) * 0.25)
+                            let vy = verticalOffsets[app.id] ?? 0
+                            let dismissProgress = min(1.0, max(0.0, -vy / (geo.size.height * 0.45)))
+                            let scale = max(0.84, 1.0 - absRel * 0.08 - dismissProgress * 0.08)
+                            let alpha = max(0.0, (1.0 - Double(absRel) * 0.25) * (1.0 - Double(dismissProgress) * 0.65))
                             let isCentered = idx == activeIndex
-                            let dy = verticalDragIndex == idx ? min(0, verticalDrag) : 0
 
                             SwitcherSnapshotCard(
                                 app: app,
@@ -74,51 +74,76 @@ struct PanoramaView: View {
                                 isDark: s.isDark,
                                 accent: s.accentColor
                             )
-                            .scaleEffect(isClosing ? 0.84 : scale)
-                            .opacity(isClosing ? 0 : alpha)
-                            .offset(x: rel * step, y: isClosing ? -geo.size.height : dy)
-                            .zIndex(isCentered ? 10 : Double(5 - min(4, Int(absRel))))
+                            .scaleEffect(scale)
+                            .opacity(alpha)
+                            .offset(x: rel * step, y: vy)
+                            .zIndex(draggedID == app.id ? 20 : (isCentered ? 10 : Double(5 - min(4, Int(absRel)))))
                             .onTapGesture {
                                 if isCentered {
                                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                    withAnimation(.interactiveSpring(response: 0.34, dampingFraction: 0.88)) {
+                                    withAnimation(.interactiveSpring(response: 0.32, dampingFraction: 0.88)) {
                                         s.openApp(app.id)
                                     }
                                 } else {
-                                    withAnimation(.interactiveSpring(response: 0.34, dampingFraction: 0.86)) {
+                                    withAnimation(.interactiveSpring(response: 0.32, dampingFraction: 0.88)) {
                                         activeIndex = idx
                                     }
                                 }
                             }
-                            .simultaneousGesture(
-                                DragGesture(minimumDistance: 8)
+                            .gesture(
+                                DragGesture(minimumDistance: 6, coordinateSpace: .global)
                                     .onChanged { v in
-                                        if abs(v.translation.height) > abs(v.translation.width) * 1.15 && v.translation.height < 0 {
-                                            verticalDragIndex = idx
-                                            verticalDrag = v.translation.height
-                                            horizontalDrag = 0
+                                        if dragAxis == 0 {
+                                            draggedID = app.id
+                                            if abs(v.translation.height) > abs(v.translation.width) * 1.05 {
+                                                dragAxis = 2
+                                            } else {
+                                                dragAxis = 1
+                                            }
+                                        }
+                                        if dragAxis == 2 {
+                                            // Déplacement vertical libre vers le haut, résistance élastique vers le bas
+                                            let dy = v.translation.height
+                                            let mapped = dy < 0 ? dy : dy * 0.22
+                                            verticalOffsets[app.id] = mapped
+                                        } else if dragAxis == 1 {
+                                            horizontalDrag = v.translation.width
                                         }
                                     }
                                     .onEnded { v in
-                                        guard verticalDragIndex == idx else { return }
-                                        if verticalDrag < -95 || (verticalDrag < -40 && v.predictedEndTranslation.height < -220) {
-                                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                                            withAnimation(.interactiveSpring(response: 0.28, dampingFraction: 0.85)) {
-                                                closingID = app.id
-                                            }
-                                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                                                closingID = nil
-                                                verticalDrag = 0
-                                                verticalDragIndex = nil
-                                                s.closeAppCard(app.id)
-                                                if activeIndex >= max(0, s.recentApps.count) {
-                                                    activeIndex = max(0, s.recentApps.count - 1)
+                                        let axis = dragAxis
+                                        dragAxis = 0
+                                        draggedID = nil
+
+                                        if axis == 2 {
+                                            let dy = v.translation.height
+                                            let predY = v.predictedEndTranslation.height
+                                            if dy < -110 || (dy < -40 && predY < -280) {
+                                                // Fermeture fluide pilotée par la vélocité (aucun délai figé)
+                                                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                                                withAnimation(.interactiveSpring(response: 0.24, dampingFraction: 0.9)) {
+                                                    verticalOffsets[app.id] = -geo.size.height
+                                                }
+                                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+                                                    verticalOffsets.removeValue(forKey: app.id)
+                                                    s.closeAppCard(app.id)
+                                                    if activeIndex >= max(0, s.recentApps.count) {
+                                                        activeIndex = max(0, s.recentApps.count - 1)
+                                                    }
+                                                }
+                                            } else {
+                                                // Annulation interruptible : revient en douceur à sa place
+                                                withAnimation(.interactiveSpring(response: 0.34, dampingFraction: 0.82)) {
+                                                    verticalOffsets[app.id] = 0
                                                 }
                                             }
                                         } else {
-                                            withAnimation(.interactiveSpring(response: 0.3, dampingFraction: 0.86)) {
-                                                verticalDrag = 0
-                                                verticalDragIndex = nil
+                                            let maxIdx = max(0, apps.count - 1)
+                                            let projected = CGFloat(activeIndex) - (v.predictedEndTranslation.width / max(1, step))
+                                            let target = max(0, min(maxIdx, Int(projected.rounded())))
+                                            withAnimation(.interactiveSpring(response: 0.32, dampingFraction: 0.86)) {
+                                                activeIndex = target
+                                                horizontalDrag = 0
                                             }
                                         }
                                     }
@@ -130,13 +155,13 @@ struct PanoramaView: View {
                     .gesture(
                         DragGesture(minimumDistance: 8)
                             .onChanged { v in
-                                guard verticalDragIndex == nil else { return }
-                                if abs(v.translation.width) >= abs(v.translation.height) {
-                                    horizontalDrag = v.translation.width
-                                }
+                                guard dragAxis == 0 || dragAxis == 1 else { return }
+                                dragAxis = 1
+                                horizontalDrag = v.translation.width
                             }
                             .onEnded { v in
-                                guard verticalDragIndex == nil else { return }
+                                guard dragAxis == 1 else { return }
+                                dragAxis = 0
                                 let maxIdx = max(0, apps.count - 1)
                                 let projected = CGFloat(activeIndex) - (v.predictedEndTranslation.width / max(1, step))
                                 let target = max(0, min(maxIdx, Int(projected.rounded())))
@@ -152,8 +177,9 @@ struct PanoramaView: View {
         .onAppear {
             activeIndex = 0
             horizontalDrag = 0
-            verticalDrag = 0
-            verticalDragIndex = nil
+            verticalOffsets.removeAll()
+            dragAxis = 0
+            draggedID = nil
         }
     }
 }
@@ -171,7 +197,6 @@ private struct SwitcherSnapshotCard: View {
         let shape = XOSAsymmetricShape(corner: 30, sharp: 6)
 
         VStack(alignment: .leading, spacing: 10) {
-            // Icône + nom AU-DESSUS de la carte
             HStack(spacing: 8) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -211,7 +236,7 @@ private struct SwitcherSnapshotCard: View {
                             ZStack {
                                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                                     .fill(LinearGradient(colors: [Color(hex: app.c1), Color(hex: app.c2)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                                    .frame(width: 62, height: 62)
+                                    .frame(width: 64, height: 64)
                                 Image(systemName: app.symbol)
                                     .font(.system(size: 28, weight: .semibold))
                                     .foregroundStyle(.white)
@@ -240,8 +265,7 @@ private struct SwitcherSnapshotCard: View {
                     lineWidth: 1.4
                 )
             )
-            .shadow(color: accent.opacity(0.22), radius: 16, x: 2, y: 8)
-            .shadow(color: Color.black.opacity(0.45), radius: 14, y: 6)
+            .shadow(color: Color.black.opacity(0.42), radius: 14, y: 6)
         }
     }
 }
@@ -288,10 +312,7 @@ struct XCornerTrigger: View {
 
                         let dx = value.translation.width
                         let dy = value.translation.height
-                        let dist = hypot(dx, dy)
-
-                        // Si le doigt glisse, annuler le verrouillage automatique
-                        if dist > 10 {
+                        if hypot(dx, dy) > 10 {
                             cancelLock()
                         }
 

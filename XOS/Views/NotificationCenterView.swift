@@ -175,13 +175,13 @@ struct XOSNotificationStackList: View {
     }
 
     private func collapsedStack(appID: String, items: [XOSNotification], appLabel: String) -> some View {
-        let bottomPad: CGFloat = items.count > 2 ? 18 : (items.count > 1 ? 10 : 0)
+        let bottomPad: CGFloat = items.count > 2 ? 12 : (items.count > 1 ? 7 : 0)
         return ZStack(alignment: .top) {
             if items.count > 1 {
-                backLayer(height: 68, inset: 10, offsetY: 12, opacity: 0.65)
+                backLayer(height: 68, inset: 8, offsetY: 7, opacity: 0.72)
             }
             if items.count > 2 {
-                backLayer(height: 64, inset: 20, offsetY: 22, opacity: 0.4)
+                backLayer(height: 64, inset: 16, offsetY: 14, opacity: 0.46)
             }
             if let topItem = items.first {
                 notificationCard(

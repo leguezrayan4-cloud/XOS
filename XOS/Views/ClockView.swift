@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ClockView: View {
     @EnvironmentObject var s: XOSState
+    @State private var timerTickRevision: Int = 0
     @State private var selectedTab: ClockTab = .world
     @State private var showAddCity = false
     @State private var showAlarmSheet = false
@@ -697,7 +698,8 @@ private struct TimerTabView: View {
                                     style: StrokeStyle(lineWidth: 10, lineCap: .round)
                                 )
                                 .rotationEffect(.degrees(-90))
-                                .animation(.linear(duration: 0.3), value: progress)
+                                .onReceive(s.clockTicker.$timerRemainingSeconds) { _ in timerTickRevision &+= 1 }
+        .animation(.linear(duration: 0.3), value: progress)
 
                             VStack(spacing: 4) {
                                 Text(formatTimer(s.timerRemainingSeconds))
