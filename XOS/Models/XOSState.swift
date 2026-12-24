@@ -295,17 +295,7 @@ final class XOSState: ObservableObject {
     @Published var fiveGOn: Bool = true
     @Published var btOn: Bool = true
     @Published var airplaneOn: Bool = false
-    @Published var hotspotOn: Bool = false
-    @Published var vpnOn: Bool = false
     @Published var focusOn: Bool = false
-
-    // Profil utilisateur local (modifiable dans Réglages)
-    @Published var profileName: String = "Utilisateur XOS"
-    @Published var profileSubtitle: String = "Compte XOS"
-    @Published var profileAvatarData: Data? = nil
-
-    // Dock personnalisable (configuré dès SetupView et modifiable en mode édition)
-    @Published var dockAppIDs: [String] = ["browser", "camera", "photos", "settings"]
     @Published var rotationLocked: Bool = false
     @Published var enabledCCTiles: [XOSCCTile] = [.wifi, .fiveG, .bluetooth, .airplane, .torch, .darkMode, .focus, .rotation]
 
@@ -553,18 +543,6 @@ final class XOSState: ObservableObject {
         notifBadgesEnabled = d.object(forKey: "xos_notif_badges") as? Bool ?? true
         notifHapticsEnabled = d.object(forKey: "xos_notif_haptics") as? Bool ?? true
         notifHideContentLocked = d.object(forKey: "xos_notif_hide_locked") as? Bool ?? true
-        hotspotOn = d.bool(forKey: "xos_hotspot_on")
-        vpnOn = d.bool(forKey: "xos_vpn_on")
-        if let pn = d.string(forKey: "xos_profile_name"), !pn.trimmingCharacters(in: .whitespaces).isEmpty {
-            profileName = pn
-        }
-        if let ps = d.string(forKey: "xos_profile_subtitle"), !ps.trimmingCharacters(in: .whitespaces).isEmpty {
-            profileSubtitle = ps
-        }
-        profileAvatarData = d.data(forKey: "xos_profile_avatar")
-        if let savedDock = d.stringArray(forKey: "xos_dock_ids"), !savedDock.isEmpty {
-            dockAppIDs = Array(savedDock.prefix(4))
-        }
         if let chData = d.data(forKey: "xos_calc_history"),
            let ch = try? JSONDecoder().decode([XOSCalcHistoryItem].self, from: chData) {
             calcHistory = ch
@@ -1745,76 +1723,7 @@ final class XOSState: ObservableObject {
         }
         storeLastChecked = Date()
     }
-
-    // MARK: - Profil local, réseau & Dock personnalisable
-    func setHotspot(_ on: Bool) {
-        hotspotOn = on
-        UserDefaults.standard.set(on, forKey: "xos_hotspot_on")
-    }
-
-    func setVPN(_ on: Bool) {
-        vpnOn = on
-        UserDefaults.standard.set(on, forKey: "xos_vpn_on")
-    }
-
-    func setProfile(name: String, subtitle: String) {
-        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let cleanSub = subtitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        profileName = cleanName.isEmpty ? "Utilisateur XOS" : cleanName
-        profileSubtitle = cleanSub.isEmpty ? "Compte XOS" : cleanSub
-        UserDefaults.standard.set(profileName, forKey: "xos_profile_name")
-        UserDefaults.standard.set(profileSubtitle, forKey: "xos_profile_subtitle")
-    }
-
-    func setProfileAvatar(_ data: Data?) {
-        profileAvatarData = data
-        if let data {
-            UserDefaults.standard.set(data, forKey: "xos_profile_avatar")
-        } else {
-            UserDefaults.standard.removeObject(forKey: "xos_profile_avatar")
-        }
-    }
-
-    func setDockAppIDs(_ ids: [String]) {
-        let unique = ids.reduce(into: [String]()) { acc, id in
-            if !acc.contains(id) { acc.append(id) }
-        }
-        dockAppIDs = Array(unique.prefix(4))
-        UserDefaults.standard.set(dockAppIDs, forKey: "xos_dock_ids")
-    }
-
-    func swapDockSlots(_ a: Int, _ b: Int) {
-        guard dockAppIDs.indices.contains(a), dockAppIDs.indices.contains(b), a != b else { return }
-        var copy = dockAppIDs
-        copy.swapAt(a, b)
-        setDockAppIDs(copy)
-    }
-
-    func placeAppInDock(fromHomeSlot slot: Int, toDockIndex dockIdx: Int) {
-        guard homeSlots.indices.contains(slot), let draggedID = homeSlots[slot] else { return }
-        var copyDock = dockAppIDs
-        if let existingIdx = copyDock.firstIndex(of: draggedID) {
-            if dockIdx < copyDock.count {
-                copyDock.swapAt(existingIdx, dockIdx)
-                setDockAppIDs(copyDock)
-            }
-            return
-        }
-        if dockIdx < copyDock.count {
-            let displaced = copyDock[dockIdx]
-            copyDock[dockIdx] = draggedID
-            setDockAppIDs(copyDock)
-            var slots = homeSlots
-            slots[slot] = displaced
-            homeSlots = slots
-            UserDefaults.standard.set(slots.map { $0 ?? "" }, forKey: "xos_home_slots")
-        } else if copyDock.count < 4 {
-            copyDock.append(draggedID)
-            setDockAppIDs(copyDock)
-        }
-    }
 }
-
 
 extension Color {
     init(hex: String) {
@@ -1888,5 +1797,4 @@ enum XOSFormatters {
         }
         return f.string(from: date)
     }
-
 }
