@@ -30,8 +30,6 @@ struct HomeView: View {
 
     // Sauvegarde / chargement d'écrans d'accueil
     @State private var showLayoutsSheet = false
-    @State private var selectedDockEditIndex: Int? = nil
-    @State private var showDockPicker = false
     @State private var newLayoutName = ""
 
     private var hasAnyWidget: Bool {
@@ -131,10 +129,13 @@ struct HomeView: View {
                     )
                 }
 
-                // Dock personnalisable (visible aussi en mode édition)
-                homeDock(tileSize: min(60, tileSize))
-                    .padding(.horizontal, horizontalPadding)
-                    .padding(.bottom, 16)
+                // Dock fixe façon iOS (4 apps toujours visibles en bas de l'Accueil)
+                if !s.isHomeEditing {
+                    homeDock(tileSize: min(60, tileSize))
+                        .padding(.horizontal, horizontalPadding)
+                        .padding(.bottom, 16)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .onChange(of: pageCount) { newCount in
@@ -164,12 +165,6 @@ struct HomeView: View {
         }
         .sheet(isPresented: $showLayoutsSheet) {
             layoutsSheet
-                .environmentObject(s)
-                .preferredColorScheme(s.isDark ? .dark : .light)
-                .environment(\.colorScheme, s.isDark ? .dark : .light)
-        }
-        .sheet(isPresented: $showDockPicker) {
-            dockAppPickerSheet
                 .environmentObject(s)
                 .preferredColorScheme(s.isDark ? .dark : .light)
                 .environment(\.colorScheme, s.isDark ? .dark : .light)
@@ -220,12 +215,6 @@ struct HomeView: View {
         let startSlot = pageIndex * slotsPerPage
 
         return VStack(spacing: 0) {
-            if pageIndex == 0 && hasAnyWidget {
-                widgetsStrip
-                    .padding(.horizontal, horizontalPadding)
-                    .padding(.top, 6)
-                    .padding(.bottom, 16)
-            }
             LazyVGrid(columns: gridItems, spacing: rowSpacing) {
                 ForEach(0..<slotsPerPage, id: \.self) { localIdx in
                     let globalSlot = startSlot + localIdx
@@ -414,15 +403,6 @@ struct HomeView: View {
                             }
                             .rotationEffect(.degrees(wigglePhase ? (localIdx % 2 == 0 ? 1.8 : -1.8) : (localIdx % 2 == 0 ? -1.8 : 1.8)))
                             .contentShape(Rectangle())
-                            .onTapGesture {
-                                if let dockSel = selectedDockEditIndex, !id.hasPrefix("w:") {
-                                    XOSHaptics.medium()
-                                    withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
-                                        s.placeAppInDock(fromHomeSlot: globalSlot, toDockIndex: dockSel)
-                                        selectedDockEditIndex = nil
-                                    }
-                                }
-                            }
                             .gesture(
                                 DragGesture(minimumDistance: 2, coordinateSpace: .named("XOSHomeEditGrid"))
                                     .onChanged { value in
@@ -680,144 +660,49 @@ struct HomeView: View {
     }
 
 
-    // MARK: - Dock personnalisable en bas de l'Accueil (modifiable en mode édition)
+    // MARK: - Dock fixe en bas de l'Accueil
     private func homeDock(tileSize: CGFloat) -> some View {
+        let dockIDs = ["browser", "camera", "photos", "settings"]
         let lookup = appLookup()
-        let dockIDs = s.dockAppIDs
-        return VStack(spacing: 6) {
-            if s.isHomeEditing {
-                Text(s.t("Touche une app du dock pour la changer ou glisse-la", "Tap a dock app to swap or drag to reorder"))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            HStack(spacing: 16) {
-                ForEach(Array(dockIDs.enumerated()), id: \.offset) { idx, appID in
-                    if let app = lookup[appID] {
-                        Button {
-                            if s.isHomeEditing {
-                                XOSHaptics.light()
-                                if let sel = selectedDockEditIndex, sel != idx {
-                                    withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
-                                        s.swapDockSlots(sel, idx)
-                                        selectedDockEditIndex = nil
-                                    }
-                                } else {
-                                    selectedDockEditIndex = idx
-                                    showDockPicker = true
-                                }
-                            } else {
-                                XOSHaptics.light()
-                                withAnimation(.spring(response: 0.36, dampingFraction: 0.88)) {
-                                    s.openApp(app.id)
-                                }
-                            }
-                        } label: {
-                            ZStack(alignment: .topTrailing) {
-                                XOSAppIconTile(
-                                    app: app,
-                                    label: s.appName(app),
-                                    size: tileSize,
-                                    shape: s.iconShape,
-                                    style: s.iconStyle,
-                                    accent: s.accentColor,
-                                    showLabel: false,
-                                    badgeCount: s.isHomeEditing ? 0 : s.badgeCount(for: app.id)
-                                )
-                                .rotationEffect(.degrees(s.isHomeEditing ? (wigglePhase ? (idx % 2 == 0 ? 1.5 : -1.5) : (idx % 2 == 0 ? -1.5 : 1.5)) : 0))
-                                .overlay {
-                                    if s.isHomeEditing && selectedDockEditIndex == idx {
-                                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                            .stroke(s.accentColor, lineWidth: 2)
-                                    }
-                                }
-                                if s.isHomeEditing {
-                                    Image(systemName: "arrow.triangle.2.circlepath.circle.fill")
-                                        .font(.system(size: 16))
-                                        .foregroundStyle(.white, s.accentColor)
-                                        .offset(x: 4, y: -4)
-                                }
-                            }
-                            .background(
-                                GeometryReader { ig in
-                                    let f = ig.frame(in: .named("XOSRootSpace"))
-                                    Color.clear
-                                        .onAppear {
-                                            if f.width > 10 && s.iconFrames[app.id] != f { s.iconFrames[app.id] = f }
-                                        }
-                                        .onChange(of: f) { rect in
-                                            if rect.width > 10 && s.iconFrames[app.id] != rect { s.iconFrames[app.id] = rect }
-                                        }
-                                }
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .frame(maxWidth: .infinity)
-                        .modifier(DockEditDragDropModifier(enabled: s.isHomeEditing, dockIndex: idx) { fromIdx, toIdx in
-                            s.swapDockSlots(fromIdx, toIdx)
-                        })
+        let dockApps = dockIDs.compactMap { lookup[$0] }
+        return HStack(spacing: 16) {
+            ForEach(dockApps) { app in
+                Button {
+                    XOSHaptics.light()
+                    withAnimation(.spring(response: 0.36, dampingFraction: 0.88)) {
+                        s.openApp(app.id)
                     }
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 28, sharp: 6, glowIntensity: s.isHomeEditing ? 0.95 : 0.65)
-        }
-    }
-
-    private var dockAppPickerSheet: some View {
-        let idx = selectedDockEditIndex ?? 0
-        return NavigationStack {
-            List {
-                ForEach(xBaseApps, id: \.id) { (app: XOSAppItem) in
-                    let isCurrent = s.dockAppIDs.indices.contains(idx) && s.dockAppIDs[idx] == app.id
-                    Button {
-                        var copy = s.dockAppIDs
-                        if let existing = copy.firstIndex(of: app.id), existing != idx {
-                            copy.swapAt(existing, idx)
-                        } else if copy.indices.contains(idx) {
-                            copy[idx] = app.id
-                        } else if copy.count < 4 {
-                            copy.append(app.id)
+                } label: {
+                    XOSAppIconTile(
+                        app: app,
+                        label: s.appName(app),
+                        size: tileSize,
+                        shape: s.iconShape,
+                        style: s.iconStyle,
+                        accent: s.accentColor,
+                        showLabel: false,
+                        badgeCount: s.badgeCount(for: app.id)
+                    )
+                    .background(
+                        GeometryReader { ig in
+                            let f = ig.frame(in: .named("XOSRootSpace"))
+                            Color.clear
+                                .onAppear {
+                                    if f.width > 10 { s.iconFrames[app.id] = f }
+                                }
+                                .onChange(of: f) { rect in
+                                    if rect.width > 10 { s.iconFrames[app.id] = rect }
+                                }
                         }
-                        s.setDockAppIDs(copy)
-                        selectedDockEditIndex = nil
-                        showDockPicker = false
-                    } label: {
-                        HStack(spacing: 12) {
-                            XOSAppIconTile(
-                                app: app,
-                                label: s.appName(app),
-                                size: 36,
-                                shape: s.iconShape,
-                                style: s.iconStyle,
-                                accent: s.accentColor,
-                                showLabel: false,
-                                badgeCount: 0
-                            )
-                            Text(s.appName(app))
-                                .foregroundStyle(.primary)
-                            Spacer()
-                            if isCurrent {
-                                Image(systemName: "checkmark")
-                                    .foregroundStyle(s.accentColor)
-                                    .fontWeight(.semibold)
-                            }
-                        }
-                    }
+                    )
                 }
-            }
-            .navigationTitle(s.t("App du dock", "Dock app"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(s.t("Fermer", "Close")) {
-                        selectedDockEditIndex = nil
-                        showDockPicker = false
-                    }
-                }
+                .buttonStyle(.plain)
+                .frame(maxWidth: .infinity)
             }
         }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 28, sharp: 6, glowIntensity: 0.65)
     }
 
     // MARK: - Helpers mode édition
@@ -938,7 +823,9 @@ struct HomeView: View {
                             s.openApp("clock")
                         }
                     }
-
+                    .onLongPressGesture(minimumDuration: 0.5) {
+                        if !s.isHomeEditing { enterEditMode() }
+                    }
                 } else if wid == "battery" && s.showHomeBatteryWidget {
                     let level = currentBatteryPercent()
                     VStack(alignment: .leading, spacing: s.homeWidgetSize == .large ? 8 : 4) {
@@ -955,7 +842,9 @@ struct HomeView: View {
                     .padding(pad)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .xosCard(isDark: s.isDark, accent: s.accentColor, corner: corner, sharp: 5, glowIntensity: 0.75)
-
+                    .onLongPressGesture(minimumDuration: 0.5) {
+                        if !s.isHomeEditing { enterEditMode() }
+                    }
                 } else if wid == "timer" && s.showHomeTimerWidget {
                     HomeTimerWidgetCard(
                         ticker: s.clockTicker,
@@ -972,7 +861,9 @@ struct HomeView: View {
                             s.openApp("clock")
                         }
                     }
-
+                    .onLongPressGesture(minimumDuration: 0.5) {
+                        if !s.isHomeEditing { enterEditMode() }
+                    }
                 }
             }
         }
@@ -1211,34 +1102,5 @@ private struct HomeTimerTileText: View {
                 .monospacedDigit()
         }
         .foregroundStyle(isDark ? Color.white : Color.black)
-    }
-}
-
-/// N'active le glisser-déposer du Dock qu'en mode édition pour éviter tout freeze sur l'écran d'accueil.
-private struct DockEditDragDropModifier: ViewModifier {
-    let enabled: Bool
-    let dockIndex: Int
-    let onSwap: (Int, Int) -> Void
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if enabled {
-            content
-                .onDrag { () -> NSItemProvider in
-                    NSItemProvider(object: NSString(string: "dock:\(dockIndex)"))
-                }
-                .onDrop(of: [.text], isTargeted: nil) { providers in
-                    guard let p = providers.first else { return false }
-                    p.loadObject(ofClass: NSString.self) { obj, _ in
-                        guard let str = obj as? String, str.hasPrefix("dock:"), let fromIdx = Int(str.dropFirst(5)) else { return }
-                        DispatchQueue.main.async {
-                            onSwap(fromIdx, dockIndex)
-                        }
-                    }
-                    return true
-                }
-        } else {
-            content
-        }
     }
 }

@@ -152,54 +152,6 @@ struct SetupView: View {
             }
             .padding(.horizontal, 24)
 
-            VStack(spacing: 10) {
-                Text(s.t("Dock (4 apps max)", "Dock (max 4 apps)"))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .textCase(.uppercase)
-
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
-                        ForEach(xBaseApps, id: \.id) { (app: XOSAppItem) in
-                            let selected = s.dockAppIDs.contains(app.id)
-                            Button {
-                                var copy = s.dockAppIDs
-                                if let i = copy.firstIndex(of: app.id) {
-                                    if copy.count > 1 { copy.remove(at: i) }
-                                } else if copy.count < 4 {
-                                    copy.append(app.id)
-                                }
-                                s.setDockAppIDs(copy)
-                            } label: {
-                                VStack(spacing: 4) {
-                                    XOSAppIconTile(
-                                        app: app,
-                                        label: s.appName(app),
-                                        size: 42,
-                                        shape: s.iconShape,
-                                        style: s.iconStyle,
-                                        accent: s.accentColor,
-                                        showLabel: false,
-                                        badgeCount: 0
-                                    )
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                            .stroke(selected ? s.accentColor : .clear, lineWidth: 2)
-                                    )
-                                    Text(s.appName(app))
-                                        .font(.caption2)
-                                        .lineLimit(1)
-                                        .foregroundStyle(selected ? s.accentColor : .secondary)
-                                }
-                                .frame(width: 56)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.horizontal, 4)
-                }
-            }
-
             Spacer()
 
             primaryButton(s.t("Continuer", "Continue")) {
