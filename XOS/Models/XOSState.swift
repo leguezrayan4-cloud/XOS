@@ -370,8 +370,16 @@ final class XOSState: ObservableObject {
     @Published var notifHapticsEnabled: Bool = true
     @Published var notifHideContentLocked: Bool = true
 
+    // Boîte faible vers la vue racine isolée de chaque app (jamais de fuite mémoire)
+    final class WeakViewBox {
+        weak var view: UIView?
+        init(_ view: UIView) { self.view = view }
+    }
+
     // Cache mémoire des captures d'écran exactes des apps (sélecteur fluide 60/120fps)
     var appSnapshots: [String: UIImage] = [:]
+    // Registre des vues hôtes non transformées (sans Coin X, sans barre de statut, sans bordures noires)
+    var appHostViews: [String: WeakViewBox] = [:]
     // Cache mémoire des photos / fonds d'écran (évite de relire le disque à chaque image)
     private let photoImageCache = NSCache<NSString, UIImage>()
 
@@ -586,16 +594,27 @@ final class XOSState: ObservableObject {
         isUnlocked = false
     }
 
+    func registerAppHostView(_ view: UIView, for appID: String) {
+        appHostViews[appID] = WeakViewBox(view)
+    }
+
+    func unregisterAppHostView(for appID: String) {
+        appHostViews.removeValue(forKey: appID)
+    }
+
+    /// Capture uniquement la vue hôte isolée de l'app (plein écran, sans transformation, sans Coin X ni barre de statut).
     func captureCurrentAppSnapshot() {
         guard let active = openAppID, active != "camera" else { return }
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        guard let window = scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? scenes.flatMap(\.windows).first else { return }
+        guard let hostView = appHostViews[active]?.view,
+              hostView.window != nil,
+              hostView.bounds.width > 10,
+              hostView.bounds.height > 10 else { return }
         let format = UIGraphicsImageRendererFormat()
-        format.scale = 1.0
+        format.scale = min(UIScreen.main.scale, 2.0)
         format.opaque = true
-        let renderer = UIGraphicsImageRenderer(bounds: window.bounds, format: format)
+        let renderer = UIGraphicsImageRenderer(bounds: hostView.bounds, format: format)
         let img = renderer.image { _ in
-            window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
+            hostView.drawHierarchy(in: hostView.bounds, afterScreenUpdates: false)
         }
         appSnapshots[active] = img
     }
@@ -637,6 +656,7 @@ final class XOSState: ObservableObject {
 
     func closeAppCard(_ id: String) {
         appSnapshots.removeValue(forKey: id)
+        appHostViews.removeValue(forKey: id)
         recentApps.removeAll { $0 == id }
         if openAppID == id {
             openAppID = nil
@@ -648,6 +668,7 @@ final class XOSState: ObservableObject {
 
     func closeAllApps() {
         appSnapshots.removeAll()
+        appHostViews.removeAll()
         recentApps.removeAll()
         openAppID = nil
         showPano = false
