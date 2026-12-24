@@ -323,6 +323,9 @@ struct XCornerTrigger: View {
                             scheduleAutoLock()
                         }
                         dragOffset = value.translation
+                        if s.isUnlocked && s.openAppID != nil && !s.showPano {
+                            s.gestureTracker.cornerDrag = value.translation
+                        }
 
                         let dx = value.translation.width
                         let dy = value.translation.height
@@ -361,6 +364,9 @@ struct XCornerTrigger: View {
                         lockTriggered = false
                         pressed = false
                         dragOffset = .zero
+                        withAnimation(.interactiveSpring(response: 0.28, dampingFraction: 0.86)) {
+                            s.gestureTracker.cornerDrag = .zero
+                        }
 
                         if alreadyOpenedSwitcher || alreadyLocked { return }
                         handleRelease(dx: dx, dy: dy, predX: predX, predY: predY)
@@ -369,6 +375,7 @@ struct XCornerTrigger: View {
             .onDisappear {
                 cancelPause()
                 cancelLock()
+                s.gestureTracker.cornerDrag = .zero
             }
             .animation(.interactiveSpring(response: 0.24, dampingFraction: 0.78), value: pressed)
             .animation(.interactiveSpring(response: 0.22, dampingFraction: 0.84), value: dragOffset)
@@ -380,7 +387,8 @@ struct XCornerTrigger: View {
         let work = DispatchWorkItem {
             guard pressed, s.isUnlocked, !pauseTriggered else { return }
             lockTriggered = true
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            XOSHaptics.medium()
+            XOSHaptics.lockSound()
             withAnimation(.interactiveSpring(response: 0.34, dampingFraction: 0.86)) {
                 s.lock()
             }

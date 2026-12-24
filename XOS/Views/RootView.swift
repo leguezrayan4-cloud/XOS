@@ -69,19 +69,21 @@ struct RootView: View {
                             }()
                             let activeCorner: CGFloat = s.showPano ? 34 : 0
 
-                            appView(for: appID)
-                                .padding(.top, 26)
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                .background(bgColor.ignoresSafeArea())
-                                .clipShape(RoundedRectangle(cornerRadius: isActive ? activeCorner : closedCorner, style: .continuous))
-                                .scaleEffect(
-                                    x: isActive ? (s.showPano ? 0.93 : 1.0) : closedScaleX,
-                                    y: isActive ? (s.showPano ? 0.93 : 1.0) : closedScaleY
-                                )
-                                .offset(x: isActive ? 0 : targetOffset.width, y: isActive ? 0 : targetOffset.height)
-                                .opacity(isActive ? (s.showPano ? 0 : 1) : 0)
-                                .allowsHitTesting(isActive && !s.showPano && !s.showCC && !s.showNC)
-                                .zIndex(isActive ? 5 : 1)
+                            LiveAppTransformView(
+                                tracker: s.gestureTracker,
+                                isActive: isActive,
+                                isPanoOpen: s.showPano,
+                                closedScaleX: closedScaleX,
+                                closedScaleY: closedScaleY,
+                                closedOffset: targetOffset,
+                                closedCorner: closedCorner,
+                                activeCorner: activeCorner,
+                                bgColor: bgColor
+                            ) {
+                                appView(for: appID)
+                            }
+                            .allowsHitTesting(isActive && !s.showPano && !s.showCC && !s.showNC)
+                            .zIndex(isActive ? 5 : 1)
                         }
 
                         // Zone de capture haute dédiée (évite un simultaneousGesture plein écran qui ralentit les apps)
@@ -144,11 +146,18 @@ struct RootView: View {
                     }
 
                     // Barre de statut XOS personnalisée (remplace la barre iOS cachée)
-                    VStack {
+                    VStack(spacing: 6) {
                         XOSStatusBar()
+                        if s.activeBanner == nil && s.openAppID != "clock" && !s.showCC && !s.showNC {
+                            XOSLiveTimerPill(ticker: s.clockTicker) {
+                                XOSHaptics.light()
+                                withAnimation(.spring(response: 0.36, dampingFraction: 0.88)) {
+                                    s.openApp("clock")
+                                }
+                            }
+                        }
                         Spacer()
                     }
-                    .allowsHitTesting(false)
                     .zIndex(45)
                 }
 
@@ -364,5 +373,82 @@ private struct XOSStatusBar: View {
         if level >= 55 { return "battery.75" }
         if level >= 30 { return "battery.50" }
         return "battery.25"
+    }
+}
+
+
+/// Applique le rétrécissement / glissement en direct du Coin X uniquement sur l'app active
+private struct LiveAppTransformView<Content: View>: View {
+    @ObservedObject var tracker: XOSGestureTracker
+    let isActive: Bool
+    let isPanoOpen: Bool
+    let closedScaleX: CGFloat
+    let closedScaleY: CGFloat
+    let closedOffset: CGSize
+    let closedCorner: CGFloat
+    let activeCorner: CGFloat
+    let bgColor: Color
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        let drag = (isActive && !isPanoOpen) ? tracker.cornerDrag : .zero
+        let isVertical = drag.height < 0 && abs(drag.height) >= abs(drag.width) * 0.9
+        let isHorizontal = abs(drag.width) > abs(drag.height) * 1.1
+        let upProgress = isVertical ? min(1.0, max(0.0, -drag.height / 260.0)) : 0.0
+
+        let scaleX = isActive
+            ? (isPanoOpen ? 0.93 : max(0.56, 1.0 - upProgress * 0.44))
+            : closedScaleX
+        let scaleY = isActive
+            ? (isPanoOpen ? 0.93 : max(0.56, 1.0 - upProgress * 0.44))
+            : closedScaleY
+        let offX = isActive
+            ? (isHorizontal ? drag.width * 0.42 : 0)
+            : closedOffset.width
+        let offY = isActive
+            ? (isVertical ? drag.height * 0.34 : 0)
+            : closedOffset.height
+        let corner = isActive
+            ? max(activeCorner, upProgress * 36.0)
+            : closedCorner
+
+        content()
+            .padding(.top, 26)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(bgColor.ignoresSafeArea())
+            .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+            .scaleEffect(x: scaleX, y: scaleY)
+            .offset(x: offX, y: offY)
+            .opacity(isActive ? (isPanoOpen ? 0 : 1) : 0)
+    }
+}
+
+/// Pilule dynamique du minuteur visible en haut tant qu'un décompte est actif (hors app Horloge)
+private struct XOSLiveTimerPill: View {
+    @EnvironmentObject var s: XOSState
+    @ObservedObject var ticker: XOSClockTicker
+    let onTap: () -> Void
+
+    var body: some View {
+        if ticker.timerRunning && ticker.timerRemainingSeconds > 0 {
+            let m = ticker.timerRemainingSeconds / 60
+            let sec = ticker.timerRemainingSeconds % 60
+            Button(action: onTap) {
+                HStack(spacing: 6) {
+                    Image(systemName: "timer")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(s.accentColor)
+                    Text(String(format: "%02d:%02d", m, sec))
+                        .font(.caption.weight(.bold))
+                        .monospacedDigit()
+                        .foregroundStyle(s.isDark ? .white : .black)
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 28)
+                .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 14, sharp: 4, glowIntensity: 0.9)
+            }
+            .buttonStyle(.plain)
+            .transition(.scale(scale: 0.7).combined(with: .opacity))
+        }
     }
 }

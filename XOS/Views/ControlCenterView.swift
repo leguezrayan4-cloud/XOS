@@ -290,6 +290,7 @@ struct ControlCenterView: View {
     private func tileButton(_ tile: XOSCCTile) -> some View {
         let active = isTileActive(tile)
         return Button {
+            XOSHaptics.select()
             toggleTileState(tile)
         } label: {
             HStack(spacing: 10) {

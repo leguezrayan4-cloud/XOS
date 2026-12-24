@@ -134,6 +134,14 @@ struct HomeView: View {
                             }
                     )
                 }
+
+                // Dock fixe façon iOS (4 apps toujours visibles en bas de l'Accueil)
+                if !s.isHomeEditing {
+                    homeDock(tileSize: min(60, tileSize))
+                        .padding(.horizontal, horizontalPadding)
+                        .padding(.bottom, 16)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .onChange(of: pageCount) { newCount in
@@ -221,6 +229,7 @@ struct HomeView: View {
                     if let id = appID, let app = lookup[id] {
                         Button {
                             cancelEditHold()
+                            XOSHaptics.light()
                             withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
                                 s.openApp(app.id)
                             }
@@ -645,6 +654,52 @@ struct HomeView: View {
                 }
             }
         }
+    }
+
+
+    // MARK: - Dock fixe en bas de l'Accueil
+    private func homeDock(tileSize: CGFloat) -> some View {
+        let dockIDs = ["browser", "camera", "photos", "settings"]
+        let lookup = appLookup()
+        let dockApps = dockIDs.compactMap { lookup[$0] }
+        return HStack(spacing: 16) {
+            ForEach(dockApps) { app in
+                Button {
+                    XOSHaptics.light()
+                    withAnimation(.spring(response: 0.36, dampingFraction: 0.88)) {
+                        s.openApp(app.id)
+                    }
+                } label: {
+                    XOSAppIconTile(
+                        app: app,
+                        label: s.appName(app),
+                        size: tileSize,
+                        shape: s.iconShape,
+                        style: s.iconStyle,
+                        accent: s.accentColor,
+                        showLabel: false,
+                        badgeCount: s.badgeCount(for: app.id)
+                    )
+                    .background(
+                        GeometryReader { ig in
+                            let f = ig.frame(in: .named("XOSRootSpace"))
+                            Color.clear
+                                .onAppear {
+                                    if f.width > 10 { s.iconFrames[app.id] = f }
+                                }
+                                .onChange(of: f) { rect in
+                                    if rect.width > 10 { s.iconFrames[app.id] = rect }
+                                }
+                        }
+                    )
+                }
+                .buttonStyle(.plain)
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 28, sharp: 6, glowIntensity: 0.65)
     }
 
     // MARK: - Helpers mode édition
