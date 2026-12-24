@@ -44,7 +44,7 @@ struct RootView: View {
                             .zIndex(0)
 
                         // Apps ouvertes avec animation de zoom depuis l'icône d'origine
-                        ForEach(aliveAppIDs, id: \.self) { appID in
+                        ForEach(aliveAppIDs.filter { $0 == s.openAppID }, id: \.self) { appID in
                             let isActive = s.openAppID == appID
                             let origin = s.iconFrames[appID]
                             let hasOrigin = origin != nil && (origin?.width ?? 0) > 10
