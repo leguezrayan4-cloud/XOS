@@ -114,33 +114,34 @@ struct RootView: View {
                             .zIndex(20)
                         }
 
-                        // Centre de notifications
-                        if s.showNC || (topDragKind == .nc && topDragProgress > 0.01) {
-                            let p: CGFloat = topDragKind == .nc ? topDragProgress : (s.showNC ? 1.0 : 0.0)
-                            NotificationCenterView()
-                                .scaleEffect(0.94 + 0.06 * p, anchor: .top)
-                                .offset(y: (1.0 - p) * -40)
-                                .opacity(Double(p))
-                                .allowsHitTesting(s.showNC || topDragKind == .nc)
-                                .gesture(topCloseGesture(kind: .nc))
-                                .transition(.opacity.combined(with: .scale(scale: 0.95, anchor: .top)))
-                                .zIndex(38)
-                        }
-
-                        // Centre de contrôle
-                        if s.showCC || (topDragKind == .cc && topDragProgress > 0.01) {
-                            let p: CGFloat = topDragKind == .cc ? topDragProgress : (s.showCC ? 1.0 : 0.0)
-                            ControlCenterView()
-                                .scaleEffect(0.94 + 0.06 * p, anchor: .topTrailing)
-                                .offset(y: (1.0 - p) * -40)
-                                .opacity(Double(p))
-                                .allowsHitTesting(s.showCC || topDragKind == .cc)
-                                .gesture(topCloseGesture(kind: .cc))
-                                .transition(.opacity.combined(with: .scale(scale: 0.95, anchor: .topTrailing)))
-                                .zIndex(40)
-                        }
                     }
                     .scaleEffect(1.0 - (s.showCC || s.showNC ? 0.03 : Double(topDragProgress) * 0.03))
+
+                    // Centre de notifications (hors scaleEffect : couvre 100 % des bords sans bande noire)
+                    if s.showNC || (topDragKind == .nc && topDragProgress > 0.01) {
+                        let p: CGFloat = topDragKind == .nc ? topDragProgress : (s.showNC ? 1.0 : 0.0)
+                        NotificationCenterView()
+                            .offset(y: (1.0 - p) * -32)
+                            .opacity(Double(p))
+                            .ignoresSafeArea()
+                            .allowsHitTesting(s.showNC || topDragKind == .nc)
+                            .gesture(topCloseGesture(kind: .nc))
+                            .transition(.opacity)
+                            .zIndex(38)
+                    }
+
+                    // Centre de contrôle (hors scaleEffect : couvre 100 % des bords sans bande noire)
+                    if s.showCC || (topDragKind == .cc && topDragProgress > 0.01) {
+                        let p: CGFloat = topDragKind == .cc ? topDragProgress : (s.showCC ? 1.0 : 0.0)
+                        ControlCenterView()
+                            .offset(y: (1.0 - p) * -32)
+                            .opacity(Double(p))
+                            .ignoresSafeArea()
+                            .allowsHitTesting(s.showCC || topDragKind == .cc)
+                            .gesture(topCloseGesture(kind: .cc))
+                            .transition(.opacity)
+                            .zIndex(40)
+                    }
 
                     // Barre de statut XOS personnalisée (remplace la barre iOS cachée)
                     VStack {

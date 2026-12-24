@@ -430,7 +430,7 @@ struct NotificationCenterView: View {
         ZStack {
             Rectangle()
                 .fill(.ultraThinMaterial)
-                .overlay(Color.black.opacity(s.isDark ? 0.35 : 0.12))
+                .overlay(Color.black.opacity(s.isDark ? 0.14 : 0.05))
                 .ignoresSafeArea()
                 .onTapGesture {
                     withAnimation(.spring(response: 0.36, dampingFraction: 0.88)) {

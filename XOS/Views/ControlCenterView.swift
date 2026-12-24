@@ -16,7 +16,10 @@ struct ControlCenterView: View {
     var body: some View {
         ZStack(alignment: .top) {
             // Voile cliquable pour fermer
-            Color.black.opacity(s.isDark ? 0.45 : 0.25)
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .opacity(0.65)
+                .overlay(Color.black.opacity(s.isDark ? 0.14 : 0.06))
                 .ignoresSafeArea()
                 .onTapGesture {
                     withAnimation(.spring(response: 0.36, dampingFraction: 0.88)) {

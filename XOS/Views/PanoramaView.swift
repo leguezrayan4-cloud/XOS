@@ -29,7 +29,7 @@ struct PanoramaView: View {
             let apps = switcherApps
 
             ZStack {
-                Color.black.opacity(s.isDark ? 0.28 : 0.14)
+                Color.black.opacity(s.isDark ? 0.08 : 0.03)
                     .ignoresSafeArea()
                     .contentShape(Rectangle())
                     .onTapGesture {
@@ -265,7 +265,7 @@ private struct SwitcherSnapshotCard: View {
                     lineWidth: 1.4
                 )
             )
-            .shadow(color: Color.black.opacity(0.42), radius: 14, y: 6)
+            .shadow(color: Color.black.opacity(0.14), radius: 8, y: 2)
         }
     }
 }

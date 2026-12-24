@@ -444,7 +444,7 @@ struct HomeView: View {
                         badgeCount: s.badgeCount(for: app.id)
                     )
                     .scaleEffect(1.12)
-                    .shadow(color: Color.black.opacity(0.45), radius: 16, y: 8)
+                    .shadow(color: Color.black.opacity(0.14), radius: 8, y: 3)
                     .position(dragLocation == .zero ? dragStartCenter : dragLocation)
                     .allowsHitTesting(false)
                     .zIndex(100)
