@@ -735,8 +735,9 @@ struct HomeView: View {
                         }
                         .buttonStyle(.plain)
                         .frame(maxWidth: .infinity)
-                        .onDrag {
-                            NSItemProvider(object: "dock:\(idx)" as NSString)
+                        .onDrag { () -> NSItemProvider in
+                            let payload: NSString = NSString(string: "dock:\(idx)")
+                            return NSItemProvider(object: payload)
                         }
                         .onDrop(of: [.text], isTargeted: nil) { providers in
                             guard s.isHomeEditing, let p = providers.first else { return false }
@@ -763,7 +764,7 @@ struct HomeView: View {
         let idx = selectedDockEditIndex ?? 0
         return NavigationStack {
             List {
-                ForEach(xBaseApps) { app in
+                ForEach(xBaseApps, id: \.id) { (app: XOSAppItem) in
                     let isCurrent = s.dockAppIDs.indices.contains(idx) && s.dockAppIDs[idx] == app.id
                     Button {
                         var copy = s.dockAppIDs

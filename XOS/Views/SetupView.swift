@@ -216,7 +216,7 @@ struct SetupView: View {
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
-                        ForEach(xBaseApps) { app in
+                        ForEach(xBaseApps, id: \.id) { (app: XOSAppItem) in
                             let selected = s.dockAppIDs.contains(app.id)
                             Button {
                                 var copy = s.dockAppIDs
