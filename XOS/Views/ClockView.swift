@@ -2,7 +2,6 @@ import SwiftUI
 
 struct ClockView: View {
     @EnvironmentObject var s: XOSState
-    @State private var timerTickRevision: Int = 0
     @State private var selectedTab: ClockTab = .world
     @State private var showAddCity = false
     @State private var showAlarmSheet = false
@@ -376,6 +375,7 @@ private struct AlarmsTabView: View {
     let onEdit: (XOSAlarm) -> Void
 
     var body: some View {
+        let _ = timerTickRevision
         ScrollView(showsIndicators: false) {
             VStack(spacing: 12) {
                 if s.alarms.isEmpty {
@@ -671,6 +671,7 @@ private struct StopwatchTabView: View {
 // MARK: - 4. Minuteur
 private struct TimerTabView: View {
     @EnvironmentObject var s: XOSState
+    @State private var timerTickRevision: Int = 0
     @State private var pickHours: Int = 0
     @State private var pickMinutes: Int = 5
     @State private var pickSeconds: Int = 0
@@ -698,8 +699,7 @@ private struct TimerTabView: View {
                                     style: StrokeStyle(lineWidth: 10, lineCap: .round)
                                 )
                                 .rotationEffect(.degrees(-90))
-                                .onReceive(s.clockTicker.$timerRemainingSeconds) { _ in timerTickRevision &+= 1 }
-        .animation(.linear(duration: 0.3), value: progress)
+                                .animation(.linear(duration: 0.3), value: progress)
 
                             VStack(spacing: 4) {
                                 Text(formatTimer(s.timerRemainingSeconds))
@@ -712,6 +712,7 @@ private struct TimerTabView: View {
                         }
                         .frame(width: 210, height: 210)
                         .padding(.top, 8)
+                        .onReceive(s.clockTicker.$timerRemainingSeconds) { _ in timerTickRevision &+= 1 }
 
                         HStack(spacing: 14) {
                             Button {

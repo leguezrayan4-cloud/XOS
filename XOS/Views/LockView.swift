@@ -1,4 +1,5 @@
 import SwiftUI
+import LocalAuthentication
 
 /// Étape 2 de XOS : Écran de verrouillage
 /// - Grande horloge centrée en haut (style iOS)
