@@ -166,17 +166,20 @@ struct PhotosView: View {
                                     selectedPhotoID = item.id
                                 } label: {
                                     ZStack(alignment: .bottomTrailing) {
-                                        if let img = s.loadPhotoImage(item.filename) {
-                                            Image(uiImage: img)
-                                                .resizable()
-                                                .scaledToFill()
-                                                .frame(minWidth: 0, maxWidth: .infinity)
-                                                .aspectRatio(1, contentMode: .fill)
-                                                .clipped()
-                                        } else {
-                                            Color.primary.opacity(0.08)
-                                                .aspectRatio(1, contentMode: .fill)
-                                        }
+                                        // Case carrée de taille fixe : la photo est rognée dedans
+                                        // et ne peut plus déborder sur les cellules voisines
+                                        Color.primary.opacity(0.08)
+                                            .aspectRatio(1, contentMode: .fit)
+                                            .overlay(
+                                                Group {
+                                                    if let img = s.loadPhotoImage(item.filename) {
+                                                        Image(uiImage: img)
+                                                            .resizable()
+                                                            .scaledToFill()
+                                                    }
+                                                }
+                                            )
+                                            .clipped()
 
                                         if item.isFavorite {
                                             Image(systemName: "heart.fill")

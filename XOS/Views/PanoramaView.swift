@@ -408,7 +408,9 @@ struct XCornerTrigger: View {
         }
 
         // Glisser rapide vers le haut : retour à l'Accueil (façon iOS)
-        if (dy < -36 || (dy < -16 && predY < -140)) && abs(dy) >= abs(dx) * 1.1 {
+        // Ignoré juste après l'ouverture d'une app : le geste qui l'a ouverte ne doit pas la fermer
+        let justOpened = Date().timeIntervalSince(s.lastAppOpenedAt) < 0.5
+        if !justOpened && (dy < -36 || (dy < -16 && predY < -140)) && abs(dy) >= abs(dx) * 1.1 {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             withAnimation(.interactiveSpring(response: 0.32, dampingFraction: 0.86)) {
                 s.goHome()

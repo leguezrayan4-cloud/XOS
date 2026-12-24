@@ -44,7 +44,14 @@ struct NotesView: View {
         ZStack {
             if let id = editingID, let idx = s.notes.firstIndex(where: { $0.id == id }) {
                 NoteEditorView(note: $s.notes[idx], onClose: {
-                    s.notes[idx].updatedAt = Date()
+                    // Une note vide n'est pas conservée : il faut au moins un caractère
+                    let isEmpty = s.notes[idx].title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        && s.notes[idx].body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    if isEmpty {
+                        s.notes.remove(at: idx)
+                    } else {
+                        s.notes[idx].updatedAt = Date()
+                    }
                     s.persistNotes()
                     editingID = nil
                 }, onDelete: {

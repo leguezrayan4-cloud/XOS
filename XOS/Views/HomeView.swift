@@ -44,7 +44,7 @@ struct HomeView: View {
         GeometryReader { geo in
             let cols = max(2, min(s.gridColumns, 6))
             let rows = max(2, min(s.gridRows, 7))
-            let effectiveRows = hasAnyWidget ? max(2, rows - (s.homeWidgetSize == .large ? 2 : 1)) : rows
+            let effectiveRows = rows
             let slotsPerPage = max(1, cols * effectiveRows)
             let usedPages = max(1, Int(ceil(Double(max(1, s.homeSlots.count)) / Double(slotsPerPage))))
             let maxExtra = 1
@@ -72,12 +72,6 @@ struct HomeView: View {
                             .padding(.horizontal, horizontalPadding)
                             .padding(.bottom, 10)
                     }
-                } else if hasAnyWidget {
-                    widgetsStrip
-                        .padding(.horizontal, horizontalPadding)
-                        .padding(.top, 16)
-                        .padding(.bottom, 16)
-                        .transition(.opacity)
                 } else {
                     Spacer().frame(height: 18)
                 }
@@ -226,7 +220,10 @@ struct HomeView: View {
                     let globalSlot = startSlot + localIdx
                     let appID = globalSlot < s.homeSlots.count ? s.homeSlots[globalSlot] : nil
 
-                    if let id = appID, let app = lookup[id] {
+                    if let id = appID, id.hasPrefix("w:") {
+                        HomeGridWidgetTile(token: id, size: tileSize, cellHeight: cellHeight)
+                            .frame(height: cellHeight, alignment: .top)
+                    } else if let id = appID, let app = lookup[id] {
                         Button {
                             cancelEditHold()
                             XOSHaptics.light()
@@ -386,18 +383,24 @@ struct HomeView: View {
                             .frame(width: tileSize + 8, height: tileSize + 8)
                             .offset(y: s.showAppLabels ? -8 : 0)
 
-                        if let id = appID, let app = lookup[id], !isDraggingThis {
+                        if let id = appID, (lookup[id] != nil || id.hasPrefix("w:")), !isDraggingThis {
                             // AUCUN contour bleu autour des icônes en mode édition
-                            XOSAppIconTile(
-                                app: app,
-                                label: s.appName(app),
-                                size: tileSize,
-                                shape: s.iconShape,
-                                style: s.iconStyle,
-                                accent: s.accentColor,
-                                showLabel: s.showAppLabels,
-                                badgeCount: s.badgeCount(for: app.id)
-                            )
+                            Group {
+                                if let app = lookup[id] {
+                                    XOSAppIconTile(
+                                        app: app,
+                                        label: s.appName(app),
+                                        size: tileSize,
+                                        shape: s.iconShape,
+                                        style: s.iconStyle,
+                                        accent: s.accentColor,
+                                        showLabel: s.showAppLabels,
+                                        badgeCount: s.badgeCount(for: app.id)
+                                    )
+                                } else {
+                                    HomeGridWidgetTile(token: id, size: tileSize, cellHeight: cellHeight)
+                                }
+                            }
                             .rotationEffect(.degrees(wigglePhase ? (localIdx % 2 == 0 ? 1.8 : -1.8) : (localIdx % 2 == 0 ? -1.8 : 1.8)))
                             .contentShape(Rectangle())
                             .gesture(
@@ -1011,5 +1014,93 @@ private struct HomeTimerWidgetCard: View {
         .padding(pad)
         .frame(maxWidth: .infinity, alignment: .leading)
         .xosCard(isDark: isDark, accent: accent, corner: corner, sharp: 5, glowIntensity: ticker.timerRunning ? 1.05 : 0.65)
+    }
+}
+
+
+/// Widget affiché dans une case de la grille (taille 1 case, comme une app)
+private struct HomeGridWidgetTile: View {
+    @EnvironmentObject var s: XOSState
+    let token: String
+    let size: CGFloat
+    let cellHeight: CGFloat
+
+    private var isVisible: Bool {
+        switch token {
+        case "w:clock": return s.showHomeClockWidget
+        case "w:battery": return s.showHomeBatteryWidget
+        case "w:timer": return s.showHomeTimerWidget
+        default: return false
+        }
+    }
+
+    var body: some View {
+        Group {
+            if isVisible {
+                content
+                    .frame(width: size, height: size)
+                    .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 16, sharp: 5, glowIntensity: 0.5)
+            } else {
+                Color.clear.frame(width: size, height: size)
+            }
+        }
+        .frame(height: cellHeight, alignment: .top)
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch token {
+        case "w:clock":
+            TimelineView(.everyMinute) { ctx in
+                VStack(spacing: 2) {
+                    Image(systemName: "clock.fill")
+                        .font(.system(size: size * 0.2))
+                        .foregroundStyle(s.accentColor)
+                    Text(XOSFormatters.string(ctx.date, format: "HH:mm", localeID: s.language == .fr ? "fr_FR" : "en_US"))
+                        .font(.system(size: size * 0.24, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                }
+                .foregroundStyle(s.isDark ? Color.white : Color.black)
+            }
+        case "w:battery":
+            let level: Int = {
+                UIDevice.current.isBatteryMonitoringEnabled = true
+                let raw = UIDevice.current.batteryLevel
+                return raw < 0 ? 100 : Int((raw * 100).rounded())
+            }()
+            VStack(spacing: 2) {
+                Image(systemName: "battery.100")
+                    .font(.system(size: size * 0.2))
+                    .foregroundStyle(s.accentColor)
+                Text("\(level)%")
+                    .font(.system(size: size * 0.24, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+            }
+            .foregroundStyle(s.isDark ? Color.white : Color.black)
+        default: // timer
+            HomeTimerTileText(ticker: s.clockTicker, size: size, accent: s.accentColor, isDark: s.isDark)
+        }
+    }
+}
+
+/// Affichage du minuteur dans la tuile (se met à jour en direct)
+private struct HomeTimerTileText: View {
+    @ObservedObject var ticker: XOSClockTicker
+    let size: CGFloat
+    let accent: Color
+    let isDark: Bool
+
+    var body: some View {
+        let r = ticker.timerRemainingSeconds
+        VStack(spacing: 2) {
+            Image(systemName: "timer")
+                .font(.system(size: size * 0.2))
+                .foregroundStyle(accent)
+            Text(ticker.timerRunning ? String(format: "%02d:%02d", r / 60, r % 60) : "--:--")
+                .font(.system(size: size * 0.22, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+        }
+        .foregroundStyle(isDark ? Color.white : Color.black)
     }
 }
