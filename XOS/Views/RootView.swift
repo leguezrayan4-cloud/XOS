@@ -33,6 +33,7 @@ struct RootView: View {
                 } else if !s.isUnlocked {
                     LockView()
                         .transition(.opacity)
+                        .zIndex(0)
                 } else {
                     ZStack {
                         // Écran d'accueil (toujours prêt derrière les apps ouvertes)
@@ -127,6 +128,8 @@ struct RootView: View {
 
                     }
                     .scaleEffect(1.0 - (s.showCC || s.showNC ? 0.03 : Double(topDragProgress) * 0.03))
+                    .transition(.opacity)
+                    .zIndex(1)
 
                     // Centre de notifications (hors scaleEffect : couvre 100 % des bords sans bande noire)
                     if s.showNC || (topDragKind == .nc && topDragProgress > 0.01) {
