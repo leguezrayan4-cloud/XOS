@@ -293,6 +293,16 @@ final class XOSState: ObservableObject {
     @Published var volume: Double = 0.7
     @Published var wifiOn: Bool = true
     @Published var fiveGOn: Bool = true
+    @Published var connectedWiFiNetwork: String? = "XOS_Home_5G"
+    @Published var knownWiFiNetworks: [String] = ["XOS_Home_5G", "XOS_Home_2.4G"]
+
+    /// Vrai si le navigateur simulé a accès au réseau (Wi-Fi connecté ou 5G active, hors Mode Avion).
+    var hasInternetConnection: Bool {
+        guard !airplaneOn else { return false }
+        if wifiOn && connectedWiFiNetwork != nil { return true }
+        if fiveGOn { return true }
+        return false
+    }
     @Published var btOn: Bool = true
     @Published var airplaneOn: Bool = false
     @Published var hotspotOn: Bool = false
@@ -554,6 +564,13 @@ final class XOSState: ObservableObject {
         notifHapticsEnabled = d.object(forKey: "xos_notif_haptics") as? Bool ?? true
         notifHideContentLocked = d.object(forKey: "xos_notif_hide_locked") as? Bool ?? true
         hotspotOn = d.bool(forKey: "xos_hotspot_on")
+        if d.object(forKey: "xos_wifi_connected") != nil {
+            let savedNet = d.string(forKey: "xos_wifi_connected") ?? ""
+            connectedWiFiNetwork = savedNet.isEmpty ? nil : savedNet
+        }
+        if let savedKnown = d.stringArray(forKey: "xos_wifi_known"), !savedKnown.isEmpty {
+            knownWiFiNetworks = savedKnown
+        }
         vpnOn = d.bool(forKey: "xos_vpn_on")
         if let pn = d.string(forKey: "xos_profile_name"), !pn.trimmingCharacters(in: .whitespaces).isEmpty {
             profileName = pn
@@ -1831,7 +1848,33 @@ final class XOSState: ObservableObject {
         }
     }
 
+
+    func connectWiFi(_ network: String) {
+        wifiOn = true
+        connectedWiFiNetwork = network
+        if !knownWiFiNetworks.contains(network) {
+            knownWiFiNetworks.insert(network, at: 0)
+        }
+        UserDefaults.standard.set(network, forKey: "xos_wifi_connected")
+        UserDefaults.standard.set(knownWiFiNetworks, forKey: "xos_wifi_known")
+    }
+
+    func disconnectWiFi() {
+        connectedWiFiNetwork = nil
+        UserDefaults.standard.set("", forKey: "xos_wifi_connected")
+    }
+
+    func forgetWiFi(_ network: String) {
+        knownWiFiNetworks.removeAll { $0 == network }
+        if connectedWiFiNetwork == network {
+            connectedWiFiNetwork = nil
+            UserDefaults.standard.set("", forKey: "xos_wifi_connected")
+        }
+        UserDefaults.standard.set(knownWiFiNetworks, forKey: "xos_wifi_known")
+    }
+
 }
+
 
 
 extension Color {
