@@ -23,8 +23,7 @@ struct RootView: View {
                 if !s.setupDone || !s.isUnlocked || s.openAppID == nil {
                     XOSWallpaperBackground(isLockScreen: !s.isUnlocked)
                 } else {
-                    XOSWallpaperBackground(isLockScreen: false)
-                        .blur(radius: 14)
+                    bgColor.ignoresSafeArea()
                 }
 
                 if !s.setupDone {
@@ -423,38 +422,12 @@ private struct LiveAppTransformView<Content: View>: View {
         let offY = isActive ? clampedY * 0.42 : closedOffset.height
 
         // Inclinaison 3D subtile signature XOS
-        let tiltY = isActive && !isPanoOpen ? Double(max(-10, min(10, drag.width / 22.0))) : 0.0
-        let tiltX = isActive && !isPanoOpen ? Double(max(-8, min(8, -clampedY / 28.0))) : 0.0
-
         let corner = isActive ? max(activeCorner, liftProgress * 36.0) : closedCorner
-        let sharpCorner = isActive ? max(4.0, corner * 0.2) : closedCorner
-        let shape = XOSAsymmetricShape(corner: corner, sharp: sharpCorner)
 
         content()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(bgColor.ignoresSafeArea())
-            .clipShape(shape)
-            .overlay(
-                shape.stroke(
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(Double(liftProgress) * 0.35),
-                            accentColor.opacity(Double(liftProgress) * 0.85)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: liftProgress > 0.01 ? 1.8 : 0
-                )
-            )
-            .shadow(
-                color: accentColor.opacity(Double(liftProgress) * 0.28),
-                radius: liftProgress * 22,
-                x: 0,
-                y: liftProgress * 8
-            )
-            .rotation3DEffect(.degrees(tiltY), axis: (x: 0, y: 1, z: 0), perspective: 0.45)
-            .rotation3DEffect(.degrees(tiltX), axis: (x: 1, y: 0, z: 0), perspective: 0.45)
+            .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
             .scaleEffect(x: scaleX, y: scaleY)
             .offset(x: offX, y: offY)
             .opacity(isActive ? (isPanoOpen ? 0 : 1) : 0)
