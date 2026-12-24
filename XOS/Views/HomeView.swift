@@ -195,6 +195,16 @@ struct HomeView: View {
         holdStartPoint = nil
     }
 
+    // MARK: - Écriture différée et déduplicée de la position d'icône (évite la boucle de re-rendu)
+    private func updateIconFrameIfNeeded(appID: String, rect: CGRect) {
+        guard rect.midX >= -20, rect.midX <= UIScreen.main.bounds.width + 20 else { return }
+        guard s.iconFrames[appID] != rect else { return }
+        DispatchQueue.main.async {
+            guard s.iconFrames[appID] != rect else { return }
+            s.iconFrames[appID] = rect
+        }
+    }
+
     private func resetDragState() {
         edgePageWork?.cancel()
         edgePageWork = nil
@@ -252,23 +262,22 @@ struct HomeView: View {
                             .frame(height: cellHeight, alignment: .top)
                             .background(
                                 GeometryReader { ig in
+                                    // Arrondi au point entier le plus proche : élimine le bruit sous-pixel
+                                    // qui, combiné à l'écriture directe dans un @Published partagé, pouvait
+                                    // déclencher une boucle de re-rendu infinie (crash watchdog "scene-update").
                                     let f = ig.frame(in: .named("XOSRootSpace"))
                                     let exact = CGRect(
-                                        x: f.minX + max(0, (f.width - tileSize) / 2),
-                                        y: f.minY,
-                                        width: tileSize,
-                                        height: tileSize
+                                        x: (f.minX + max(0, (f.width - tileSize) / 2)).rounded(),
+                                        y: f.minY.rounded(),
+                                        width: tileSize.rounded(),
+                                        height: tileSize.rounded()
                                     )
                                     Color.clear
                                         .onAppear {
-                                            if exact.midX >= -20 && exact.midX <= UIScreen.main.bounds.width + 20 && s.iconFrames[app.id] != exact {
-                                                s.iconFrames[app.id] = exact
-                                            }
+                                            updateIconFrameIfNeeded(appID: app.id, rect: exact)
                                         }
                                         .onChange(of: exact) { rect in
-                                            if rect.midX >= -20 && rect.midX <= UIScreen.main.bounds.width + 20 && s.iconFrames[app.id] != rect {
-                                                s.iconFrames[app.id] = rect
-                                            }
+                                            updateIconFrameIfNeeded(appID: app.id, rect: rect)
                                         }
                                 }
                             )
