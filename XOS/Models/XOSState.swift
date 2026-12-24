@@ -620,6 +620,7 @@ final class XOSState: ObservableObject {
     }
 
     func openApp(_ id: String) {
+        lastAppOpenedAt = Date()
         if openAppID != id {
             captureCurrentAppSnapshot()
         }
@@ -633,6 +634,9 @@ final class XOSState: ObservableObject {
         openAppID = id
         markAppNotificationsRead(id)
     }
+
+    /// Moment de la dernière ouverture d'app (sert à ignorer le glissement qui a suivi le tap)
+    var lastAppOpenedAt: Date = .distantPast
 
     func goHome() {
         captureCurrentAppSnapshot()
@@ -1289,11 +1293,15 @@ final class XOSState: ObservableObject {
     }
 
     // MARK: - Grille libre avec trous, décalage intelligent, historique & sauvegardes
+    /// Identifiants des widgets placés dans la grille (ils occupent une case, comme les apps)
+    static let widgetSlotTokens = ["w:clock", "w:battery", "w:timer"]
+
     private static func normalizeSlots(_ raw: [String?]) -> [String?] {
         let validIDs = Set(xBaseApps.map(\.id))
+        let widgetIDs = Set(widgetSlotTokens)
         var seen = Set<String>()
         var result: [String?] = raw.map { entry in
-            guard let id = entry, validIDs.contains(id), !seen.contains(id) else {
+            guard let id = entry, validIDs.contains(id) || widgetIDs.contains(id), !seen.contains(id) else {
                 return nil
             }
             seen.insert(id)
@@ -1307,6 +1315,15 @@ final class XOSState: ObservableObject {
             }
             seen.insert(app.id)
         }
+        // Widgets absents (ancienne disposition) : ajoutés une fois, puis déplaçables
+        for token in widgetSlotTokens where !seen.contains(token) {
+            if let hole = result.firstIndex(where: { $0 == nil }) {
+                result[hole] = token
+            } else {
+                result.append(token)
+            }
+            seen.insert(token)
+        }
         return result
     }
 
@@ -1319,7 +1336,7 @@ final class XOSState: ObservableObject {
         if let data = try? JSONEncoder().encode(trimmed) {
             UserDefaults.standard.set(data, forKey: "xos_home_slots")
         }
-        appOrder = homeSlots.compactMap { $0 }
+        appOrder = homeSlots.compactMap { $0 }.filter { !$0.hasPrefix("w:") }
         UserDefaults.standard.set(appOrder, forKey: "xos_app_order")
     }
 
