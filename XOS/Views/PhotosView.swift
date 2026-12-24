@@ -165,29 +165,29 @@ struct PhotosView: View {
                                 Button {
                                     selectedPhotoID = item.id
                                 } label: {
-                                    ZStack(alignment: .bottomTrailing) {
-                                        if let img = s.loadPhotoImage(item.filename) {
-                                            Image(uiImage: img)
-                                                .resizable()
-                                                .scaledToFill()
-                                                .frame(minWidth: 0, maxWidth: .infinity)
-                                                .aspectRatio(1, contentMode: .fill)
-                                                .clipped()
-                                        } else {
-                                            Color.primary.opacity(0.08)
-                                                .aspectRatio(1, contentMode: .fill)
+                                    Color.clear
+                                        .aspectRatio(1, contentMode: .fit)
+                                        .overlay {
+                                            if let img = s.loadPhotoImage(item.filename) {
+                                                Image(uiImage: img)
+                                                    .resizable()
+                                                    .scaledToFill()
+                                            } else {
+                                                Color.primary.opacity(0.08)
+                                            }
                                         }
-
-                                        if item.isFavorite {
-                                            Image(systemName: "heart.fill")
-                                                .font(.caption2)
-                                                .foregroundStyle(.white)
-                                                .padding(6)
-                                                .background(Color.black.opacity(0.55), in: XOSAsymmetricShape(corner: 10, sharp: 2))
-                                                .padding(6)
+                                        .clipped()
+                                        .overlay(alignment: .bottomTrailing) {
+                                            if item.isFavorite {
+                                                Image(systemName: "heart.fill")
+                                                    .font(.caption2)
+                                                    .foregroundStyle(.white)
+                                                    .padding(6)
+                                                    .background(Color.black.opacity(0.55), in: XOSAsymmetricShape(corner: 10, sharp: 2))
+                                                    .padding(6)
+                                            }
                                         }
-                                    }
-                                    .clipShape(XOSAsymmetricShape(corner: s.iconShape == .square ? 6 : 16, sharp: 3))
+                                        .clipShape(XOSAsymmetricShape(corner: s.iconShape == .square ? 6 : 16, sharp: 3))
                                     .overlay(
                                         XOSAsymmetricShape(corner: s.iconShape == .square ? 6 : 16, sharp: 3)
                                             .stroke(s.accentColor.opacity(0.25), lineWidth: 0.8)
@@ -231,7 +231,9 @@ struct PhotosView: View {
         } label: {
             Text(title)
                 .font(.caption.weight(.semibold))
-                .padding(.horizontal, 14)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(.horizontal, 12)
                 .frame(height: 32)
         }
         .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: s.accentColor, isPrimary: selected, corner: 12, sharp: 4))
