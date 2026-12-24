@@ -87,10 +87,10 @@ struct XOSSmokedCardModifier: ViewModifier {
                 )
             )
             .shadow(
-                color: isDark ? Color.black.opacity(0.38) : accent.opacity(0.12 * glowIntensity),
-                radius: 10,
-                x: 2,
-                y: 5
+                color: isDark ? Color.black.opacity(0.10) : accent.opacity(0.08 * glowIntensity),
+                radius: 6,
+                x: 0,
+                y: 2
             )
     }
 }
@@ -145,7 +145,7 @@ struct XOSSmokedButtonStyle: ButtonStyle {
                 )
             )
             .shadow(
-                color: isPrimary ? accent.opacity(configuration.isPressed ? 0.25 : 0.42) : Color.black.opacity(isDark ? 0.3 : 0.08),
+                color: isPrimary ? accent.opacity(configuration.isPressed ? 0.22 : 0.34) : Color.black.opacity(isDark ? 0.08 : 0.04),
                 radius: configuration.isPressed ? 4 : 10,
                 y: configuration.isPressed ? 2 : 5
             )
