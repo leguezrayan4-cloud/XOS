@@ -242,6 +242,9 @@ final class XOSClockTicker: ObservableObject {
 }
 
 final class XOSState: ObservableObject {
+    /// Positions exactes des icônes sur l'Accueil (non-@Published pour éviter tout lag de redessin)
+    var iconFrames: [String: CGRect] = [:]
+
     // 5 moteurs indépendants XOS (architecture modulaire façon iOS)
     let themeEngine = XOSThemeEngine()
     let homeEngine = XOSHomeEngine()
