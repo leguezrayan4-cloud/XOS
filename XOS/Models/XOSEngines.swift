@@ -1,6 +1,7 @@
 import SwiftUI
 import Combine
 import LocalAuthentication
+import AudioToolbox
 
 /// Architecture modulaire XOS : 5 moteurs indépendants pour des performances niveau iOS
 /// 1. XOSThemeEngine   — Apparence, accent, fonds d'écran, flou & assombrissement
@@ -83,5 +84,30 @@ enum XOSBiometrics {
                 completion(success)
             }
         }
+    }
+}
+
+
+/// Suivi live du geste Coin X (séparé de XOSState pour ne pas redessiner tout l'OS à chaque image)
+final class XOSGestureTracker: ObservableObject {
+    @Published var cornerDrag: CGSize = .zero
+}
+
+/// Retours haptiques et sons système légers (natifs iOS)
+enum XOSHaptics {
+    static func light() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+    static func medium() {
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+    }
+    static func select() {
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+    static func tapSound() {
+        AudioServicesPlaySystemSound(1104)
+    }
+    static func lockSound() {
+        AudioServicesPlaySystemSound(1100)
     }
 }

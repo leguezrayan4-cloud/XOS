@@ -252,6 +252,7 @@ final class XOSState: ObservableObject {
     let panelsEngine = XOSPanelsEngine()
     let clockEngine = XOSClockEngine()
     let clockTicker = XOSClockTicker()
+    let gestureTracker = XOSGestureTracker()
     var timerRemainingSeconds: Int {
         get { clockTicker.timerRemainingSeconds }
         set { clockTicker.timerRemainingSeconds = newValue }
