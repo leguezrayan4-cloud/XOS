@@ -375,7 +375,6 @@ private struct AlarmsTabView: View {
     let onEdit: (XOSAlarm) -> Void
 
     var body: some View {
-        let _ = timerTickRevision
         ScrollView(showsIndicators: false) {
             VStack(spacing: 12) {
                 if s.alarms.isEmpty {
@@ -685,6 +684,7 @@ private struct TimerTabView: View {
     ]
 
     var body: some View {
+        let _ = timerTickRevision
         ScrollView(showsIndicators: false) {
             VStack(spacing: 16) {
                 ClockGlassCard {
