@@ -235,11 +235,31 @@ struct XOSCalcHistoryItem: Identifiable, Codable, Equatable {
     var createdAt: Date = Date()
 }
 
+/// Moteur léger dédié au minuteur pour éviter de redessiner tout XOS chaque seconde
+final class XOSClockTicker: ObservableObject {
+    // 5 moteurs indépendants XOS (architecture modulaire façon iOS)
+    let themeEngine = XOSThemeEngine()
+    let homeEngine = XOSHomeEngine()
+    let navEngine = XOSNavEngine()
+    let panelsEngine = XOSPanelsEngine()
+    let clockEngine = XOSClockEngine()
+    let clockTicker = XOSClockTicker()
+    var timerRemainingSeconds: Int {
+        get { clockTicker.timerRemainingSeconds }
+        set { clockTicker.timerRemainingSeconds = newValue }
+    }
+    var timerRunning: Bool {
+        get { clockTicker.timerRunning }
+        set { clockTicker.timerRunning = newValue }
+    }
+}
+
 final class XOSState: ObservableObject {
     @Published var setupDone: Bool
     @Published var isUnlocked: Bool = false
     @Published var unlockRequestID: Int = 0
     @Published var hasSeenCornerUnlockHint: Bool = false
+    @Published var faceIDEnabled: Bool = true
     @Published var isHomeEditing: Bool = false
     @Published var openAppID: String? = nil
     @Published var recentApps: [String] = []
@@ -354,6 +374,16 @@ final class XOSState: ObservableObject {
     // Calculatrice XOS (historique local)
     @Published var calcHistory: [XOSCalcHistoryItem] = []
     private var bannerDismissWork: DispatchWorkItem?
+    private var debouncedSaveWorks: [String: DispatchWorkItem] = [:]
+
+    private func saveDebounced(_ value: Any, forKey key: String) {
+        debouncedSaveWorks[key]?.cancel()
+        let work = DispatchWorkItem {
+            UserDefaults.standard.set(value, forKey: key)
+        }
+        debouncedSaveWorks[key] = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
+    }
 
     var accentColor: Color {
         if useCustomAccent {
@@ -424,6 +454,8 @@ final class XOSState: ObservableObject {
         wallpaperDim = d.object(forKey: "xos_wp_dim") as? Double ?? 0.22
         wallpaperBlur = d.object(forKey: "xos_wp_blur") as? Double ?? 0.0
         hasSeenCornerUnlockHint = d.bool(forKey: "xos_seen_corner_hint")
+        faceIDEnabled = d.object(forKey: "xos_faceid_enabled") as? Bool ?? true
+        homeEngine.loadSavedOrder()
         useCustomAccent = d.bool(forKey: "xos_use_custom_accent")
         if let cah = d.string(forKey: "xos_custom_accent_hex") { customAccentHex = cah }
         homeWidgetSize = XOSWidgetSize(rawValue: d.string(forKey: "xos_widget_size") ?? "standard") ?? .standard
@@ -634,12 +666,12 @@ final class XOSState: ObservableObject {
 
     func setPanoramaFadeDuration(_ value: Double) {
         panoramaFadeDuration = min(1.0, max(0.08, value))
-        UserDefaults.standard.set(panoramaFadeDuration, forKey: "xos_pano_fade")
+        saveDebounced(panoramaFadeDuration, forKey: "xos_pano_fade")
     }
 
     func setPanoramaRevealInterval(_ value: Double) {
         panoramaRevealInterval = min(1.5, max(0.1, value))
-        UserDefaults.standard.set(panoramaRevealInterval, forKey: "xos_pano_interval")
+        saveDebounced(panoramaRevealInterval, forKey: "xos_pano_interval")
     }
 
     func setPanoramaRevealOrder(_ value: XOSPanoramaRevealOrder) {
@@ -673,8 +705,14 @@ final class XOSState: ObservableObject {
         d.set(true, forKey: "xos_use_custom_accent")
     }
 
+    func setFaceIDEnabled(_ enabled: Bool) {
+        faceIDEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: "xos_faceid_enabled")
+    }
+
     func setHomeWidgetSize(_ size: XOSWidgetSize) {
         homeWidgetSize = size
+        homeEngine.widgetSize = size
         UserDefaults.standard.set(size.rawValue, forKey: "xos_widget_size")
     }
 
@@ -892,7 +930,7 @@ final class XOSState: ObservableObject {
 
     func setBrightness(_ value: Double) {
         brightness = max(0.05, min(1.0, value))
-        UserDefaults.standard.set(brightness, forKey: "xos_brightness")
+        saveDebounced(brightness, forKey: "xos_brightness")
         DispatchQueue.main.async {
             UIScreen.main.brightness = CGFloat(self.brightness)
         }
@@ -900,7 +938,7 @@ final class XOSState: ObservableObject {
 
     func setVolume(_ value: Double) {
         volume = max(0.0, min(1.0, value))
-        UserDefaults.standard.set(volume, forKey: "xos_volume")
+        saveDebounced(volume, forKey: "xos_volume")
     }
 
     // MARK: - Système complet de notifications XOS
@@ -1032,6 +1070,7 @@ final class XOSState: ObservableObject {
             if self.timerRunning {
                 if self.timerRemainingSeconds > 1 {
                     self.timerRemainingSeconds -= 1
+                    self.clockEngine.timerRemainingSeconds = self.timerRemainingSeconds
                 } else {
                     self.timerRemainingSeconds = 0
                     self.timerRunning = false
@@ -1467,11 +1506,11 @@ final class XOSState: ObservableObject {
         let d = UserDefaults.standard
         if let dim {
             wallpaperDim = max(0.0, min(0.7, dim))
-            d.set(wallpaperDim, forKey: "xos_wp_dim")
+            saveDebounced(wallpaperDim, forKey: "xos_wp_dim")
         }
         if let blur {
             wallpaperBlur = max(0.0, min(24.0, blur))
-            d.set(wallpaperBlur, forKey: "xos_wp_blur")
+            saveDebounced(wallpaperBlur, forKey: "xos_wp_blur")
         }
     }
 

@@ -48,11 +48,12 @@ struct XOSSmokedCardModifier: ViewModifier {
         content
             .background(
                 ZStack {
+                    shape.fill(.ultraThinMaterial)
                     shape.fill(
                         LinearGradient(
                             colors: isDark
-                                ? [Color(hex: "1b1e26"), Color(hex: "0d0f14")]
-                                : [Color.white, Color(hex: "edf1f6")],
+                                ? [Color(hex: "181c26").opacity(0.68), Color(hex: "0b0e14").opacity(0.76)]
+                                : [Color.white.opacity(0.62), Color(hex: "e9eef5").opacity(0.72)],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )
