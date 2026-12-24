@@ -287,17 +287,31 @@ struct XCornerTrigger: View {
     @State private var pauseWork: DispatchWorkItem?
     @State private var lockWork: DispatchWorkItem?
 
+    /// Déplacement visuel volontairement court et bloqué (max 9 pt) pour ne jamais quitter le coin
+    private var clampedCornerOffset: CGSize {
+        let maxDist: CGFloat = 9
+        let rawX = dragOffset.width * 0.14
+        let rawY = dragOffset.height * 0.14
+        let dist = hypot(rawX, rawY)
+        guard dist > maxDist, dist > 0 else {
+            return CGSize(width: rawX, height: rawY)
+        }
+        let ratio = maxDist / dist
+        return CGSize(width: rawX * ratio, height: rawY * ratio)
+    }
+
     var body: some View {
+        let offset = clampedCornerOffset
         XCornerShape()
             .stroke(
                 s.accentColor.opacity(pressed ? 1.0 : (s.showPano ? 0.95 : 0.85)),
-                style: StrokeStyle(lineWidth: pressed ? 4.2 : 3.4, lineCap: .round, lineJoin: .round)
+                style: StrokeStyle(lineWidth: pressed ? 4.4 : 3.6, lineCap: .round, lineJoin: .round)
             )
-            .frame(width: 26, height: 26)
+            .frame(width: 30, height: 30)
             .shadow(color: s.accentColor.opacity(pressed ? 0.65 : 0.25), radius: pressed ? 8 : 3)
-            .offset(x: dragOffset.width * 0.2, y: dragOffset.height * 0.2)
-            .scaleEffect(pressed ? 0.92 : 1.0)
-            .frame(width: 48, height: 48, alignment: .bottomTrailing)
+            .offset(x: offset.width, y: offset.height)
+            .scaleEffect(pressed ? 0.93 : 1.0)
+            .frame(width: 56, height: 56, alignment: .bottomTrailing)
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
@@ -316,7 +330,8 @@ struct XCornerTrigger: View {
                             cancelLock()
                         }
 
-                        if s.isUnlocked && dy < -38 && abs(dy) > abs(dx) * 1.1 {
+                        // Geste iOS : glisser vers le haut et faire une courte pause -> Panorama
+                        if s.isUnlocked && dy < -36 && abs(dy) > abs(dx) * 1.1 {
                             if pauseWork == nil && !pauseTriggered && !lockTriggered {
                                 let work = DispatchWorkItem {
                                     pauseTriggered = true
@@ -326,7 +341,7 @@ struct XCornerTrigger: View {
                                     }
                                 }
                                 pauseWork = work
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.28, execute: work)
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.26, execute: work)
                             }
                         } else {
                             cancelPause()
@@ -336,6 +351,8 @@ struct XCornerTrigger: View {
                         guard isInteractive else { return }
                         let dx = value.translation.width
                         let dy = value.translation.height
+                        let predX = value.predictedEndTranslation.width
+                        let predY = value.predictedEndTranslation.height
                         let alreadyOpenedSwitcher = pauseTriggered
                         let alreadyLocked = lockTriggered
                         cancelPause()
@@ -346,7 +363,7 @@ struct XCornerTrigger: View {
                         dragOffset = .zero
 
                         if alreadyOpenedSwitcher || alreadyLocked { return }
-                        handleRelease(dx: dx, dy: dy)
+                        handleRelease(dx: dx, dy: dy, predX: predX, predY: predY)
                     }
             )
             .onDisappear {
@@ -354,7 +371,7 @@ struct XCornerTrigger: View {
                 cancelLock()
             }
             .animation(.interactiveSpring(response: 0.24, dampingFraction: 0.78), value: pressed)
-            .animation(.interactiveSpring(response: 0.24, dampingFraction: 0.82), value: dragOffset)
+            .animation(.interactiveSpring(response: 0.22, dampingFraction: 0.84), value: dragOffset)
     }
 
     private func scheduleAutoLock() {
@@ -372,21 +389,24 @@ struct XCornerTrigger: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.0, execute: work)
     }
 
-    private func handleRelease(dx: CGFloat, dy: CGFloat) {
+    private func handleRelease(dx: CGFloat, dy: CGFloat, predX: CGFloat, predY: CGFloat) {
+        // Écran verrouillé : glisser vers le haut pour déverrouiller
         if !s.isUnlocked {
-            if dy < -30 && abs(dy) >= abs(dx) * 0.9 {
+            if (dy < -28 || predY < -120) && abs(dy) >= abs(dx) * 0.9 {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 s.requestUnlock()
             }
             return
         }
 
-        if dy < -40 && abs(dy) >= abs(dx) * 1.1 {
+        // Glisser rapide vers le haut : retour à l'Accueil (façon iOS)
+        if (dy < -36 || (dy < -16 && predY < -140)) && abs(dy) >= abs(dx) * 1.1 {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             withAnimation(.interactiveSpring(response: 0.32, dampingFraction: 0.86)) {
                 s.goHome()
             }
-        } else if abs(dx) > 40 && abs(dx) >= abs(dy) * 1.2 {
+        // Glisser gauche/droite : basculer entre les apps récentes (façon iOS)
+        } else if (abs(dx) > 36 || (abs(dx) > 16 && abs(predX) > 140)) && abs(dx) >= abs(dy) * 1.15 {
             guard !s.recentApps.isEmpty else { return }
             let currentIdx = s.openAppID.flatMap { s.recentApps.firstIndex(of: $0) }
             let nextIdx: Int
