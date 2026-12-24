@@ -1745,7 +1745,76 @@ final class XOSState: ObservableObject {
         }
         storeLastChecked = Date()
     }
+
+    // MARK: - Profil local, réseau & Dock personnalisable
+    func setHotspot(_ on: Bool) {
+        hotspotOn = on
+        UserDefaults.standard.set(on, forKey: "xos_hotspot_on")
+    }
+
+    func setVPN(_ on: Bool) {
+        vpnOn = on
+        UserDefaults.standard.set(on, forKey: "xos_vpn_on")
+    }
+
+    func setProfile(name: String, subtitle: String) {
+        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanSub = subtitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        profileName = cleanName.isEmpty ? "Utilisateur XOS" : cleanName
+        profileSubtitle = cleanSub.isEmpty ? "Compte XOS" : cleanSub
+        UserDefaults.standard.set(profileName, forKey: "xos_profile_name")
+        UserDefaults.standard.set(profileSubtitle, forKey: "xos_profile_subtitle")
+    }
+
+    func setProfileAvatar(_ data: Data?) {
+        profileAvatarData = data
+        if let data {
+            UserDefaults.standard.set(data, forKey: "xos_profile_avatar")
+        } else {
+            UserDefaults.standard.removeObject(forKey: "xos_profile_avatar")
+        }
+    }
+
+    func setDockAppIDs(_ ids: [String]) {
+        let unique = ids.reduce(into: [String]()) { acc, id in
+            if !acc.contains(id) { acc.append(id) }
+        }
+        dockAppIDs = Array(unique.prefix(4))
+        UserDefaults.standard.set(dockAppIDs, forKey: "xos_dock_ids")
+    }
+
+    func swapDockSlots(_ a: Int, _ b: Int) {
+        guard dockAppIDs.indices.contains(a), dockAppIDs.indices.contains(b), a != b else { return }
+        var copy = dockAppIDs
+        copy.swapAt(a, b)
+        setDockAppIDs(copy)
+    }
+
+    func placeAppInDock(fromHomeSlot slot: Int, toDockIndex dockIdx: Int) {
+        guard homeSlots.indices.contains(slot), let draggedID = homeSlots[slot] else { return }
+        var copyDock = dockAppIDs
+        if let existingIdx = copyDock.firstIndex(of: draggedID) {
+            if dockIdx < copyDock.count {
+                copyDock.swapAt(existingIdx, dockIdx)
+                setDockAppIDs(copyDock)
+            }
+            return
+        }
+        if dockIdx < copyDock.count {
+            let displaced = copyDock[dockIdx]
+            copyDock[dockIdx] = draggedID
+            setDockAppIDs(copyDock)
+            var slots = homeSlots
+            slots[slot] = displaced
+            homeSlots = slots
+            UserDefaults.standard.set(slots.map { $0 ?? "" }, forKey: "xos_home_slots")
+        } else if copyDock.count < 4 {
+            copyDock.append(draggedID)
+            setDockAppIDs(copyDock)
+        }
+    }
 }
+
 
 extension Color {
     init(hex: String) {
@@ -1818,74 +1887,6 @@ enum XOSFormatters {
             f = nf
         }
         return f.string(from: date)
-    }
-
-    // MARK: - Profil local, réseau & Dock personnalisable
-    func setHotspot(_ on: Bool) {
-        hotspotOn = on
-        UserDefaults.standard.set(on, forKey: "xos_hotspot_on")
-    }
-
-    func setVPN(_ on: Bool) {
-        vpnOn = on
-        UserDefaults.standard.set(on, forKey: "xos_vpn_on")
-    }
-
-    func setProfile(name: String, subtitle: String) {
-        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let cleanSub = subtitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        profileName = cleanName.isEmpty ? "Utilisateur XOS" : cleanName
-        profileSubtitle = cleanSub.isEmpty ? "Compte XOS" : cleanSub
-        UserDefaults.standard.set(profileName, forKey: "xos_profile_name")
-        UserDefaults.standard.set(profileSubtitle, forKey: "xos_profile_subtitle")
-    }
-
-    func setProfileAvatar(_ data: Data?) {
-        profileAvatarData = data
-        if let data {
-            UserDefaults.standard.set(data, forKey: "xos_profile_avatar")
-        } else {
-            UserDefaults.standard.removeObject(forKey: "xos_profile_avatar")
-        }
-    }
-
-    func setDockAppIDs(_ ids: [String]) {
-        let unique = ids.reduce(into: [String]()) { acc, id in
-            if !acc.contains(id) { acc.append(id) }
-        }
-        dockAppIDs = Array(unique.prefix(4))
-        UserDefaults.standard.set(dockAppIDs, forKey: "xos_dock_ids")
-    }
-
-    func swapDockSlots(_ a: Int, _ b: Int) {
-        guard dockAppIDs.indices.contains(a), dockAppIDs.indices.contains(b), a != b else { return }
-        var copy = dockAppIDs
-        copy.swapAt(a, b)
-        setDockAppIDs(copy)
-    }
-
-    func placeAppInDock(fromHomeSlot slot: Int, toDockIndex dockIdx: Int) {
-        guard homeSlots.indices.contains(slot), let draggedID = homeSlots[slot] else { return }
-        var copyDock = dockAppIDs
-        if let existingIdx = copyDock.firstIndex(of: draggedID) {
-            if dockIdx < copyDock.count {
-                copyDock.swapAt(existingIdx, dockIdx)
-                setDockAppIDs(copyDock)
-            }
-            return
-        }
-        if dockIdx < copyDock.count {
-            let displaced = copyDock[dockIdx]
-            copyDock[dockIdx] = draggedID
-            setDockAppIDs(copyDock)
-            var slots = homeSlots
-            slots[slot] = displaced
-            homeSlots = slots
-            UserDefaults.standard.set(slots.map { $0 ?? "" }, forKey: "xos_home_slots")
-        } else if copyDock.count < 4 {
-            copyDock.append(draggedID)
-            setDockAppIDs(copyDock)
-        }
     }
 
 }
