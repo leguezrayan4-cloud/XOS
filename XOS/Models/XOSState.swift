@@ -271,7 +271,7 @@ final class XOSState: ObservableObject {
     @Published var recentApps: [String] = []
     @Published var showPano: Bool = false
     @Published var panoramaOrientation: XOSPanoramaOrientation = .vertical
-    @Published var panoramaReleaseMode: XOSPanoramaReleaseMode = .immediate
+    @Published var panoramaReleaseMode: XOSPanoramaReleaseMode = .inertia
     @Published var panoramaRevealEnabled: Bool = true
     @Published var panoramaFadeDuration: Double = 0.28
     @Published var panoramaRevealInterval: Double = 0.48
@@ -512,7 +512,7 @@ final class XOSState: ObservableObject {
             storeApps = XOSState.defaultStoreCatalog()
         }
         panoramaOrientation = XOSPanoramaOrientation(rawValue: d.string(forKey: "xos_pano_orientation") ?? "vertical") ?? .vertical
-        panoramaReleaseMode = XOSPanoramaReleaseMode(rawValue: d.string(forKey: "xos_pano_release") ?? "immediate") ?? .immediate
+        panoramaReleaseMode = .inertia
         panoramaRevealEnabled = d.object(forKey: "xos_pano_reveal_enabled") as? Bool ?? true
         let savedFade = d.object(forKey: "xos_pano_fade") as? Double
         panoramaFadeDuration = min(1.0, max(0.08, savedFade ?? 0.28))
