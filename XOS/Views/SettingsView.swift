@@ -5,7 +5,7 @@ import PhotosUI
 /// Grandes cartes de réglages avec aperçu en direct en haut.
 /// Aucune option de réinitialisation du démarrage.
 private enum XOSSettingsPage: String, Identifiable {
-    case wifi, display, home, lock, notifications, panorama, general
+    case wifi, display, home, lock, notifications, general
     var id: String { rawValue }
 }
 
@@ -202,8 +202,6 @@ struct SettingsView: View {
                 navRow(icon: "faceid", title: s.t("Écran verrouillé et Face ID", "Lock Screen & Face ID"), page: .lock)
                 rowDivider
                 navRow(icon: "bell.badge.fill", title: s.t("Notifications", "Notifications"), page: .notifications)
-                rowDivider
-                navRow(icon: "square.stack.3d.up.fill", title: "X-Panorama", page: .panorama)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 4)
@@ -227,8 +225,6 @@ struct SettingsView: View {
             lockScreenCard
         case .notifications:
             notificationsCard
-        case .panorama:
-            panoramaCard
         case .general:
             languageCard
             settingsCard(title: s.t("À propos de XOS", "About XOS"), icon: "info.circle.fill") {
@@ -315,7 +311,6 @@ struct SettingsView: View {
             if matchesAny(["Verrouillage", "Lock", "Code", "Face ID", "Raccourci"]) { lockScreenCard }
             if matchesAny(["Notifications", "Bannière", "Badge", "Vibration", "Masquer"]) { notificationsCard }
             if matchesAny(["Langue", "Language", "Français", "English"]) { languageCard }
-            if matchesAny(["X-Panorama", "Panorama", "Orientation", "Inertie", "Fondu"]) { panoramaCard }
         }
     }
 
@@ -463,7 +458,6 @@ struct SettingsView: View {
         case .home: return s.t("Accueil", "Home")
         case .lock: return s.t("Verrouillage", "Lock Screen")
         case .notifications: return s.t("Notifications", "Notifications")
-        case .panorama: return "X-Panorama"
         case .general: return s.t("Général", "General")
         case .none: return s.t("Réglages", "Settings")
         }
@@ -1200,72 +1194,6 @@ struct SettingsView: View {
                     }
                 }
             }
-        }
-    }
-
-    // MARK: - X-Panorama
-    private var panoramaCard: some View {
-        settingsCard(title: s.t("X-Panorama", "X-Panorama"), icon: "circle.dotted.3.connected.to.circle") {
-            Text(s.t("Orientation de l’anneau", "Ring orientation"))
-                .font(.subheadline.weight(.medium))
-            HStack(spacing: 10) {
-                pillOption(title: s.t("Verticale", "Vertical"), icon: "rectangle.portrait", selected: s.panoramaOrientation == .vertical) {
-                    s.setPanoramaOrientation(.vertical)
-                }
-                pillOption(title: s.t("Horizontale", "Horizontal"), icon: "rectangle", selected: s.panoramaOrientation == .horizontal) {
-                    s.setPanoramaOrientation(.horizontal)
-                }
-            }
-
-            Text(s.t("Après le relâchement", "After release"))
-                .font(.subheadline.weight(.medium)).padding(.top, 4)
-            HStack(spacing: 10) {
-                pillOption(title: s.t("Arrêt immédiat", "Stop"), icon: "pause.fill", selected: s.panoramaReleaseMode == .immediate) {
-                    s.setPanoramaReleaseMode(.immediate)
-                }
-                pillOption(title: s.t("Inertie", "Inertia"), icon: "wind", selected: s.panoramaReleaseMode == .inertia) {
-                    s.setPanoramaReleaseMode(.inertia)
-                }
-            }
-
-            Divider().overlay(Color.primary.opacity(0.08)).padding(.vertical, 3)
-            Toggle(isOn: Binding(get: { s.panoramaRevealEnabled }, set: { s.setPanoramaRevealEnabled($0) })) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(s.t("Apparition progressive", "Progressive reveal")).font(.subheadline.weight(.semibold))
-                    Text(s.t("Les cartes apparaissent une par une sans bloquer la rotation.", "Cards appear one by one without blocking rotation.")).font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            .tint(s.accentColor)
-
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text(s.t("Durée du fondu", "Fade duration")).font(.subheadline)
-                    Spacer()
-                    Text(String(format: "%.2f s", s.panoramaFadeDuration)).font(.caption.monospacedDigit()).foregroundStyle(s.accentColor)
-                }
-                Slider(value: Binding(get: { s.panoramaFadeDuration }, set: { s.setPanoramaFadeDuration($0) }), in: 0.08...1.0, step: 0.04).tint(s.accentColor)
-            }
-            .disabled(!s.panoramaRevealEnabled)
-
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text(s.t("Intervalle entre les cartes", "Interval between cards")).font(.subheadline)
-                    Spacer()
-                    Text(String(format: "%.2f s", s.panoramaRevealInterval)).font(.caption.monospacedDigit()).foregroundStyle(s.accentColor)
-                }
-                Slider(value: Binding(get: { s.panoramaRevealInterval }, set: { s.setPanoramaRevealInterval($0) }), in: 0.1...1.5, step: 0.05).tint(s.accentColor)
-            }
-            .disabled(!s.panoramaRevealEnabled)
-
-            Text(s.t("Ordre d’apparition", "Reveal order")).font(.subheadline.weight(.medium))
-            VStack(spacing: 8) {
-                pillOption(title: s.t("Aléatoire", "Random"), icon: "shuffle", selected: s.panoramaRevealOrder == .random) { s.setPanoramaRevealOrder(.random) }
-                HStack(spacing: 10) {
-                    pillOption(title: s.t("Depuis le haut", "From top"), icon: "arrow.down.to.line", selected: s.panoramaRevealOrder == .top) { s.setPanoramaRevealOrder(.top) }
-                    pillOption(title: s.t("Depuis le bas", "From bottom"), icon: "arrow.up.to.line", selected: s.panoramaRevealOrder == .bottom) { s.setPanoramaRevealOrder(.bottom) }
-                }
-            }
-            .disabled(!s.panoramaRevealEnabled)
         }
     }
 
