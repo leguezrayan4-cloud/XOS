@@ -274,6 +274,8 @@ final class XOSState: ObservableObject {
     @Published var navBarCustomHex: String = "38bdf8"
     @Published var adaptForIOS: Bool = true
     @Published var controlStyle: XOSControlStyle = .smokedGlass
+    @Published var keyboardStyle: XOSKeyboardStyle = .smokedGlass
+    let keyboard = XOSKeyboardManager()
     @Published var isHomeEditing: Bool = false
     @Published var openAppID: String? = nil
     @Published var recentApps: [String] = []
@@ -501,6 +503,7 @@ final class XOSState: ObservableObject {
         if let nch = d.string(forKey: "xos_navbar_custom_hex") { navBarCustomHex = nch }
         adaptForIOS = d.object(forKey: "xos_adapt_for_ios") as? Bool ?? true
         controlStyle = XOSControlStyle(rawValue: d.string(forKey: "xos_control_style") ?? "smokedGlass") ?? .smokedGlass
+        keyboardStyle = XOSKeyboardStyle(rawValue: d.string(forKey: "xos_keyboard_style") ?? "smokedGlass") ?? .smokedGlass
         homeEngine.loadSavedOrder()
         useCustomAccent = d.bool(forKey: "xos_use_custom_accent")
         if let cah = d.string(forKey: "xos_custom_accent_hex") { customAccentHex = cah }
@@ -806,6 +809,11 @@ final class XOSState: ObservableObject {
     func setControlStyle(_ style: XOSControlStyle) {
         controlStyle = style
         UserDefaults.standard.set(style.rawValue, forKey: "xos_control_style")
+    }
+
+    func setKeyboardStyle(_ style: XOSKeyboardStyle) {
+        keyboardStyle = style
+        UserDefaults.standard.set(style.rawValue, forKey: "xos_keyboard_style")
     }
 
     func setNavBarStyle(_ style: XOSNavBarStyle) {
