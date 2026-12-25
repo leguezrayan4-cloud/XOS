@@ -104,11 +104,6 @@ enum XOSWallpaperTarget: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-enum XOSWidgetSize: String, CaseIterable, Identifiable {
-    case compact, standard, large
-    var id: String { rawValue }
-}
-
 struct XOSWallpaperGradient: Identifiable {
     let id: Int
     let nameFr: String
@@ -340,10 +335,6 @@ final class XOSState: ObservableObject {
     @Published var savedHomeLayouts: [XOSHomeLayoutSnapshot] = []
     @Published var homeLayoutUndoStack: [[String?]] = []
     @Published var homeLayoutRedoStack: [[String?]] = []
-    @Published var showHomeClockWidget: Bool = true
-    @Published var showHomeBatteryWidget: Bool = true
-    @Published var showHomeTimerWidget: Bool = true
-    @Published var homeWidgetSize: XOSWidgetSize = .standard
 
     // Fond d'écran XOS (Défaut, Dégradé, Photo)
     @Published var wallpaperMode: XOSWallpaperMode = .systemDefault
@@ -469,9 +460,6 @@ final class XOSState: ObservableObject {
            let decodedLayouts = try? JSONDecoder().decode([XOSHomeLayoutSnapshot].self, from: layoutsData) {
             savedHomeLayouts = decodedLayouts
         }
-        showHomeClockWidget = d.object(forKey: "xos_widget_clock") as? Bool ?? true
-        showHomeBatteryWidget = d.object(forKey: "xos_widget_battery") as? Bool ?? true
-        showHomeTimerWidget = d.object(forKey: "xos_widget_timer") as? Bool ?? true
 
         wallpaperMode = XOSWallpaperMode(rawValue: d.string(forKey: "xos_wallpaper_mode") ?? "default") ?? .systemDefault
         wallpaperGradientIndex = max(0, min(d.integer(forKey: "xos_wallpaper_grad"), xWallpaperGradients.count - 1))
@@ -504,10 +492,8 @@ final class XOSState: ObservableObject {
         adaptForIOS = d.object(forKey: "xos_adapt_for_ios") as? Bool ?? true
         controlStyle = XOSControlStyle(rawValue: d.string(forKey: "xos_control_style") ?? "smokedGlass") ?? .smokedGlass
         keyboardStyle = XOSKeyboardStyle(rawValue: d.string(forKey: "xos_keyboard_style") ?? "smokedGlass") ?? .smokedGlass
-        homeEngine.loadSavedOrder()
         useCustomAccent = d.bool(forKey: "xos_use_custom_accent")
         if let cah = d.string(forKey: "xos_custom_accent_hex") { customAccentHex = cah }
-        homeWidgetSize = XOSWidgetSize(rawValue: d.string(forKey: "xos_widget_size") ?? "standard") ?? .standard
 
         if let savedCity = d.string(forKey: "xos_weather_city"), !savedCity.isEmpty {
             weatherCity = savedCity
@@ -842,12 +828,6 @@ final class XOSState: ObservableObject {
     func setAdaptForIOS(_ enabled: Bool) {
         adaptForIOS = enabled
         UserDefaults.standard.set(enabled, forKey: "xos_adapt_for_ios")
-    }
-
-    func setHomeWidgetSize(_ size: XOSWidgetSize) {
-        homeWidgetSize = size
-        homeEngine.widgetSize = size
-        UserDefaults.standard.set(size.rawValue, forKey: "xos_widget_size")
     }
 
     func updateLock(type: XOSLockType, secret: String?) {
@@ -1371,7 +1351,7 @@ final class XOSState: ObservableObject {
         UserDefaults.standard.removeObject(forKey: "xos_calc_history")
     }
 
-    // MARK: - Ordre des icônes & Widgets de l'Accueil
+    // MARK: - Ordre des icônes de l'Accueil
     var orderedApps: [XOSAppItem] {
         let lookup = Dictionary(uniqueKeysWithValues: xBaseApps.map { ($0.id, $0) })
         let ordered = appOrder.compactMap { lookup[$0] }
@@ -1398,15 +1378,11 @@ final class XOSState: ObservableObject {
     }
 
     // MARK: - Grille libre avec trous, décalage intelligent, historique & sauvegardes
-    /// Identifiants des widgets placés dans la grille (ils occupent une case, comme les apps)
-    static let widgetSlotTokens = ["w:clock", "w:battery", "w:timer"]
-
     private static func normalizeSlots(_ raw: [String?]) -> [String?] {
         let validIDs = Set(xBaseApps.map(\.id))
-        let widgetIDs = Set(widgetSlotTokens)
         var seen = Set<String>()
         var result: [String?] = raw.map { entry in
-            guard let id = entry, validIDs.contains(id) || widgetIDs.contains(id), !seen.contains(id) else {
+            guard let id = entry, validIDs.contains(id), !seen.contains(id) else {
                 return nil
             }
             seen.insert(id)
@@ -1420,15 +1396,6 @@ final class XOSState: ObservableObject {
             }
             seen.insert(app.id)
         }
-        // Widgets absents (ancienne disposition) : ajoutés une fois, puis déplaçables
-        for token in widgetSlotTokens where !seen.contains(token) {
-            if let hole = result.firstIndex(where: { $0 == nil }) {
-                result[hole] = token
-            } else {
-                result.append(token)
-            }
-            seen.insert(token)
-        }
         return result
     }
 
@@ -1441,7 +1408,7 @@ final class XOSState: ObservableObject {
         if let data = try? JSONEncoder().encode(trimmed) {
             UserDefaults.standard.set(data, forKey: "xos_home_slots")
         }
-        appOrder = homeSlots.compactMap { $0 }.filter { !$0.hasPrefix("w:") }
+        appOrder = homeSlots.compactMap { $0 }
         UserDefaults.standard.set(appOrder, forKey: "xos_app_order")
     }
 
@@ -1581,13 +1548,6 @@ final class XOSState: ObservableObject {
     func deleteHomeLayout(_ id: UUID) {
         savedHomeLayouts.removeAll { $0.id == id }
         persistSavedHomeLayouts()
-    }
-
-    func setHomeWidgets(clock: Bool? = nil, battery: Bool? = nil, timer: Bool? = nil) {
-        let d = UserDefaults.standard
-        if let clock { showHomeClockWidget = clock; d.set(clock, forKey: "xos_widget_clock") }
-        if let battery { showHomeBatteryWidget = battery; d.set(battery, forKey: "xos_widget_battery") }
-        if let timer { showHomeTimerWidget = timer; d.set(timer, forKey: "xos_widget_timer") }
     }
 
     // MARK: - Fond d'écran XOS

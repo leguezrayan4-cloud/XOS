@@ -5,7 +5,7 @@ import AudioToolbox
 
 /// Architecture modulaire XOS : 5 moteurs indépendants pour des performances niveau iOS
 /// 1. XOSThemeEngine   — Apparence, accent, fonds d'écran, flou & assombrissement
-/// 2. XOSHomeEngine    — Grille, trous, mode édition, ordre & taille des widgets
+/// 2. XOSHomeEngine    — Grille, trous & mode édition
 /// 3. XOSNavEngine     — App active, apps récentes vivantes, Panorama
 /// 4. XOSPanelsEngine  — Notifications, Centre de contrôle, sliders & tuiles
 /// 5. XOSClockEngine   — Minuteur isolé (les tics de 1 s ne redessinent pas tout l'OS)
@@ -23,24 +23,6 @@ final class XOSThemeEngine: ObservableObject {
 
 final class XOSHomeEngine: ObservableObject {
     @Published var isEditing: Bool = false
-    @Published var widgetOrder: [String] = ["clock", "battery", "timer"]
-    @Published var widgetSize: XOSWidgetSize = .standard
-
-    func moveWidget(_ id: String, direction: Int) {
-        guard let idx = widgetOrder.firstIndex(of: id) else { return }
-        let target = idx + direction
-        guard target >= 0 && target < widgetOrder.count else { return }
-        widgetOrder.swapAt(idx, target)
-        UserDefaults.standard.set(widgetOrder, forKey: "xos_widget_order")
-    }
-
-    func loadSavedOrder() {
-        if let saved = UserDefaults.standard.stringArray(forKey: "xos_widget_order"), !saved.isEmpty {
-            let valid = saved.filter { ["clock", "battery", "timer"].contains($0) }
-            let missing = ["clock", "battery", "timer"].filter { !valid.contains($0) }
-            widgetOrder = valid + missing
-        }
-    }
 }
 
 final class XOSNavEngine: ObservableObject {
