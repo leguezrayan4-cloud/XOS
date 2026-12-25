@@ -200,46 +200,55 @@ private struct XOSKeyButton: View {
         return isDark ? .white : .black
     }
 
+    private var smokedFillColor: Color {
+        if isPressed {
+            return accent.opacity(0.45)
+        }
+        if isAccent {
+            return accent.opacity(isDark ? 0.32 : 0.25)
+        }
+        if isActive {
+            return accent.opacity(0.22)
+        }
+        return isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.08)
+    }
+
+    private var smokedStrokeColor: Color {
+        if isPressed || isAccent || isActive {
+            return accent.opacity(0.90)
+        }
+        return isDark ? Color.white.opacity(0.16) : Color.black.opacity(0.12)
+    }
+
+    private var neonBarColor: Color {
+        if isPressed || isAccent || isActive {
+            return accent
+        }
+        return accent.opacity(isDark ? 0.45 : 0.55)
+    }
+
     @ViewBuilder
     private var keyBackground: some View {
         switch style {
         case .smokedGlass:
             let shape = XOSAsymmetricShape(corner: 9, sharp: 3)
+            let lineWidth: CGFloat = isPressed ? 1.5 : 0.9
             shape
-                .fill(
-                    isPressed
-                        ? accent.opacity(0.45)
-                        : (isAccent
-                            ? accent.opacity(isDark ? 0.32 : 0.25)
-                            : (isActive
-                                ? accent.opacity(0.22)
-                                : (isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.08))))
-                )
-                .overlay(
-                    shape.stroke(
-                        isPressed || isAccent || isActive
-                            ? accent.opacity(0.90)
-                            : (isDark ? Color.white.opacity(0.16) : Color.black.opacity(0.12)),
-                        lineWidth: isPressed ? 1.5 : 0.9
-                    )
-                )
+                .fill(smokedFillColor)
+                .overlay(shape.stroke(smokedStrokeColor, lineWidth: lineWidth))
         case .neonMinimal:
+            let barHeight: CGFloat = isPressed ? 2.5 : 1.3
+            let glowOpacity: Double = isPressed ? 0.9 : 0.35
+            let glowRadius: CGFloat = isPressed ? 6 : 2
+            let bgColor: Color = isPressed ? accent.opacity(0.16) : .clear
             VStack(spacing: 0) {
                 Spacer()
                 Rectangle()
-                    .fill(
-                        isPressed || isAccent || isActive
-                            ? accent
-                            : accent.opacity(isDark ? 0.45 : 0.55)
-                    )
-                    .frame(height: isPressed ? 2.5 : 1.3)
-                    .shadow(color: accent.opacity(isPressed ? 0.9 : 0.35), radius: isPressed ? 6 : 2)
+                    .fill(neonBarColor)
+                    .frame(height: barHeight)
+                    .shadow(color: accent.opacity(glowOpacity), radius: glowRadius)
             }
-            .background(
-                isPressed
-                    ? accent.opacity(0.16)
-                    : Color.clear
-            )
+            .background(bgColor)
         }
     }
 }
