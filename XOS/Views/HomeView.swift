@@ -134,7 +134,7 @@ struct HomeView: View {
                 // Dock personnalisable (visible aussi en mode édition)
                 homeDock(tileSize: min(60, tileSize))
                     .padding(.horizontal, horizontalPadding)
-                    .padding(.bottom, 16)
+                    .padding(.bottom, 12)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .onChange(of: pageCount) { newCount in

@@ -42,7 +42,7 @@ struct RootView: View {
                     ZStack {
                         // Écran d'accueil (toujours prêt derrière les apps ouvertes)
                         HomeView()
-                            .padding(.top, 26)
+                            .padding(.top, 38)
                             .opacity(s.openAppID == nil ? 1 : 0.0)
                             .scaleEffect(s.openAppID == nil ? 1.0 : 0.90)
                             .transition(.scale(scale: 0.80).combined(with: .opacity))
@@ -185,7 +185,7 @@ struct RootView: View {
                             Spacer()
                             XCornerTrigger(isInteractive: true)
                                 .padding(.trailing, 10)
-                                .padding(.bottom, 8)
+                                .padding(.bottom, 12)
                         }
                     }
                     .zIndex(55)
@@ -226,6 +226,7 @@ struct RootView: View {
             }
             .coordinateSpace(name: "XOSRootSpace")
         }
+        .ignoresSafeArea()
         .animation(.spring(response: 0.42, dampingFraction: 0.86), value: s.setupDone)
         .animation(.spring(response: 0.28, dampingFraction: 0.90), value: s.isUnlocked)
         .animation(.spring(response: 0.36, dampingFraction: 0.88), value: s.openAppID)
@@ -370,9 +371,9 @@ private struct XOSStatusBar: View {
                 }
             }
             .foregroundStyle(fg.opacity(0.92))
-            .padding(.horizontal, 22)
-            .padding(.top, 8)
-            .frame(height: 28)
+            .padding(.horizontal, 26)
+            .padding(.top, 14)
+            .frame(height: 30)
         }
     }
 
@@ -509,7 +510,7 @@ private struct XOSAppSnapshotHost<Content: View>: UIViewControllerRepresentable 
     private func makeHostedRoot() -> HostedRoot {
         AnyView(
             content()
-                .padding(.top, 52)
+                .padding(.top, 42)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(bgColor.ignoresSafeArea())
                 .environmentObject(state)
@@ -528,6 +529,10 @@ private struct XOSAppSnapshotHost<Content: View>: UIViewControllerRepresentable 
         let vc = UIHostingController(rootView: makeHostedRoot())
         vc.view.backgroundColor = uiBackgroundColor
         vc.view.clipsToBounds = true
+        vc.view.insetsLayoutMarginsFromSafeArea = false
+        if #available(iOS 16.4, *) {
+            vc.safeAreaRegions = []
+        }
         state.registerAppHostView(vc.view, for: appID)
         return vc
     }

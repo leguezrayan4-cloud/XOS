@@ -60,7 +60,7 @@ struct SettingsView: View {
                     }
                 }
                 .padding(.horizontal, 18)
-                .padding(.top, 12)
+                .padding(.top, 6)
                 .padding(.bottom, 10)
 
                 ScrollView {
@@ -75,7 +75,7 @@ struct SettingsView: View {
                     }
                     .padding(.horizontal, 18)
                     .padding(.top, 4)
-                    .padding(.bottom, 110)
+                    .padding(.bottom, 82)
                 }
                 .scrollIndicators(.hidden)
                 .frame(maxWidth: .infinity)
@@ -103,7 +103,7 @@ struct SettingsView: View {
                     .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 22, sharp: 6, glowIntensity: 0.9)
                     .padding(.leading, 18)
                     .padding(.trailing, 58)
-                    .padding(.bottom, 22)
+                    .padding(.bottom, 14)
                 }
             }
 
