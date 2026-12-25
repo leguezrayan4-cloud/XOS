@@ -266,7 +266,7 @@ struct XOSKeyboardView: View {
             HStack(spacing: 10) {
                 Text(manager.text.isEmpty ? manager.placeholder : (manager.isSecure ? String(repeating: "•", count: manager.text.count) : manager.text))
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(manager.text.isEmpty ? .secondary : (s.isDark ? .white : .black))
+                    .foregroundStyle(manager.text.isEmpty ? Color.secondary : (s.isDark ? Color.white : Color.black))
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -421,7 +421,7 @@ struct XOSKeyboardPreview: View {
             HStack {
                 Text(lastTyped.isEmpty ? s.t("Touche une clé pour tester le clic", "Tap a key to preview click") : lastTyped)
                     .font(.caption2.weight(.medium))
-                    .foregroundStyle(lastTyped.isEmpty ? .secondary : s.accentColor)
+                    .foregroundStyle(lastTyped.isEmpty ? Color.secondary : s.accentColor)
                     .lineLimit(1)
                 Spacer()
                 if !lastTyped.isEmpty {
