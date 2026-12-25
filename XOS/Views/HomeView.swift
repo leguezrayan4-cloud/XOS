@@ -407,7 +407,7 @@ struct HomeView: View {
                             .frame(width: tileSize + 8, height: tileSize + 8)
                             .offset(y: s.showAppLabels ? -8 : 0)
 
-                        if let id = appID, (lookup[id] != nil || id.hasPrefix("w:")), !isDraggingThis {
+                        if let id = appID, (lookup[id] != nil || id.hasPrefix("w:")) {
                             // AUCUN contour bleu autour des icônes en mode édition
                             Group {
                                 if let app = lookup[id] {
@@ -426,6 +426,7 @@ struct HomeView: View {
                                 }
                             }
                             .rotationEffect(.degrees(wigglePhase ? (localIdx % 2 == 0 ? 1.8 : -1.8) : (localIdx % 2 == 0 ? -1.8 : 1.8)))
+                            .opacity(isDraggingThis ? 0.0 : 1.0)
                             .contentShape(Rectangle())
                             .gesture(
                                 DragGesture(minimumDistance: 2, coordinateSpace: .named("XOSHomeEditGrid"))
@@ -464,21 +465,27 @@ struct HomeView: View {
                     .position(x: pt.x, y: pt.y)
                 }
 
-                // Icône flottante suivie sous le doigt
+                // Icône ou widget flottant suivi sous le doigt
                 if let dragging = draggingSlot,
                    dragging < s.homeSlots.count,
                    let id = s.homeSlots[dragging],
-                   let app = lookup[id] {
-                    XOSAppIconTile(
-                        app: app,
-                        label: s.appName(app),
-                        size: tileSize,
-                        shape: s.iconShape,
-                        style: s.iconStyle,
-                        accent: s.accentColor,
-                        showLabel: s.showAppLabels,
-                        badgeCount: s.badgeCount(for: app.id)
-                    )
+                   (lookup[id] != nil || id.hasPrefix("w:")) {
+                    Group {
+                        if let app = lookup[id] {
+                            XOSAppIconTile(
+                                app: app,
+                                label: s.appName(app),
+                                size: tileSize,
+                                shape: s.iconShape,
+                                style: s.iconStyle,
+                                accent: s.accentColor,
+                                showLabel: s.showAppLabels,
+                                badgeCount: s.badgeCount(for: app.id)
+                            )
+                        } else {
+                            HomeGridWidgetTile(token: id, size: tileSize, cellHeight: cellHeight)
+                        }
+                    }
                     .scaleEffect(1.12)
                     .shadow(color: Color.black.opacity(0.14), radius: 8, y: 3)
                     .position(dragLocation == .zero ? dragStartCenter : dragLocation)
