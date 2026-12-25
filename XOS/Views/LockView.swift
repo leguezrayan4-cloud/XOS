@@ -94,11 +94,7 @@ struct LockView: View {
                 .padding(.horizontal, 42)
                 .padding(.bottom, 42)
 
-                // Barre d'accueil discrète façon iOS
-                Capsule()
-                    .fill(Color.white.opacity(0.75))
-                    .frame(width: 134, height: 5)
-                    .padding(.bottom, 10)
+
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .offset(y: min(0, unlockDragY * 0.48))

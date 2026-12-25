@@ -126,6 +126,38 @@ struct RootView: View {
                             .zIndex(30)
                         }
 
+                        // Zone de dépôt prédéfinie X-Panorama (visible quand tu montes une page assez haut)
+                        if s.openAppID != nil && !s.showPano && s.gestureTracker.cornerDrag.height < -80 {
+                            let inZone = s.gestureTracker.cornerDrag.height < -115
+                            VStack {
+                                HStack(spacing: 8) {
+                                    Image(systemName: inZone ? "square.stack.3d.up.fill" : "square.stack.3d.up")
+                                        .font(.caption.weight(.bold))
+                                    Text(s.t(inZone ? "Relâcher pour ouvrir Panorama" : "Glisse ici pour Panorama", inZone ? "Release for Panorama" : "Drag here for Panorama"))
+                                        .font(.caption.weight(.semibold))
+                                }
+                                .foregroundStyle(inZone ? Color.black.opacity(0.9) : .white)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 9)
+                                .background(
+                                    XOSAsymmetricShape(corner: 16, sharp: 4)
+                                        .fill(inZone ? s.accentColor : Color.black.opacity(0.55))
+                                        .overlay(
+                                            XOSAsymmetricShape(corner: 16, sharp: 4)
+                                                .stroke(s.accentColor.opacity(inZone ? 1.0 : 0.6), lineWidth: inZone ? 1.8 : 1.0)
+                                        )
+                                )
+                                .shadow(color: s.accentColor.opacity(inZone ? 0.55 : 0.2), radius: inZone ? 14 : 6)
+                                .scaleEffect(inZone ? 1.05 : 0.96)
+                                .padding(.top, 54)
+                                Spacer()
+                            }
+                            .allowsHitTesting(false)
+                            .transition(.opacity.combined(with: .scale(scale: 0.94)))
+                            .animation(.spring(response: 0.22, dampingFraction: 0.88), value: inZone)
+                            .zIndex(18)
+                        }
+
                         // Overlay X-Panorama (Sélecteur de pages sur fond d'écran flouté)
                         if s.showPano {
                             ZStack {
@@ -226,6 +258,17 @@ struct RootView: View {
                     }
                     .transition(.move(edge: .top).combined(with: .opacity))
                     .zIndex(60)
+                }
+
+                // Clavier global 100 % XOS (Style A Verre fumé / Style B Néon minimaliste)
+                if s.keyboard.isVisible {
+                    VStack {
+                        Spacer()
+                        XOSKeyboardView(manager: s.keyboard)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .zIndex(70)
                 }
             }
             .coordinateSpace(name: "XOSRootSpace")
@@ -424,15 +467,15 @@ private struct LiveAppTransformView<Content: View>: View {
         let dist = hypot(drag.width, clampedY)
         let liftProgress = min(1.0, max(0.0, dist / 240.0))
 
-        let dynamicScale = max(0.58, 1.0 - liftProgress * 0.42)
-        let scaleX = shown ? (isPanoOpen ? 0.90 : dynamicScale) : closedScaleX
-        let scaleY = shown ? (isPanoOpen ? 0.90 : dynamicScale) : closedScaleY
+        let dynamicScale = max(0.50, 1.0 - liftProgress * 0.50)
+        let scaleX = shown ? (isPanoOpen ? 0.88 : dynamicScale) : closedScaleX
+        let scaleY = shown ? (isPanoOpen ? 0.88 : dynamicScale) : closedScaleY
 
-        let offX = shown ? drag.width * 0.52 : closedOffset.width
-        let offY = shown ? clampedY * 0.42 : closedOffset.height
+        let offX = shown ? drag.width * 0.68 : closedOffset.width
+        let offY = shown ? clampedY * 0.58 : closedOffset.height
 
-        let tiltY = shown && !isPanoOpen ? Double(max(-10, min(10, drag.width / 22.0))) : 0.0
-        let tiltX = shown && !isPanoOpen ? Double(max(-8, min(8, -clampedY / 28.0))) : 0.0
+        let tiltY = shown && !isPanoOpen ? Double(max(-8, min(8, drag.width / 28.0))) : 0.0
+        let tiltX = shown && !isPanoOpen ? Double(max(-6, min(6, -clampedY / 34.0))) : 0.0
 
         let corner = shown ? max(activeCorner, liftProgress * 36.0) : closedCorner
         let sharpCorner = shown ? max(4.0, corner * 0.2) : closedCorner

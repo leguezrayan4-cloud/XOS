@@ -222,6 +222,7 @@ struct SettingsView: View {
             widgetsCard
             navBarCard
             controlStyleCard
+            keyboardStyleCard
         case .lock:
             lockScreenCard
         case .notifications:
@@ -311,6 +312,7 @@ struct SettingsView: View {
             if matchesAny(["Widget", "Heure", "Batterie", "Minuteur"]) { widgetsCard }
             if matchesAny(["Barre", "Bar", "Navigation", "Encoche", "Notch", "Arc", "Segment", "Couleur", "iOS", "Adaptation"]) { navBarCard }
             if matchesAny(["Interrupteur", "Toggle", "Curseur", "Slider", "Style", "Contrôle", "Control", "Verre", "Bloc"]) { controlStyleCard }
+            if matchesAny(["Clavier", "Keyboard", "Touche", "AZERTY", "Néon", "Neon"]) { keyboardStyleCard }
             if matchesAny(["Verrouillage", "Lock", "Code", "Face ID", "Raccourci"]) { lockScreenCard }
             if matchesAny(["Notifications", "Bannière", "Badge", "Vibration", "Masquer"]) { notificationsCard }
             if matchesAny(["Langue", "Language", "Français", "English"]) { languageCard }
@@ -1183,6 +1185,34 @@ struct SettingsView: View {
                         haptic: false
                     )
                 }
+            }
+        }
+    }
+
+    // MARK: - Style du clavier XOS (A : Verre fumé / B : Néon minimaliste + aperçu du clic)
+    private var keyboardStyleCard: some View {
+        settingsCard(title: s.t("Clavier XOS", "XOS keyboard"), icon: "keyboard") {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 8) {
+                    pillOption(
+                        title: s.t("A — Verre fumé", "A — Smoked glass"),
+                        icon: nil,
+                        selected: s.keyboardStyle == .smokedGlass
+                    ) {
+                        XOSHaptics.select()
+                        s.setKeyboardStyle(.smokedGlass)
+                    }
+                    pillOption(
+                        title: s.t("B — Néon minimaliste", "B — Neon minimal"),
+                        icon: nil,
+                        selected: s.keyboardStyle == .neonMinimal
+                    ) {
+                        XOSHaptics.select()
+                        s.setKeyboardStyle(.neonMinimal)
+                    }
+                }
+
+                XOSKeyboardPreview()
             }
         }
     }

@@ -584,14 +584,12 @@ struct XOSDialogOverlay: View {
                     }
 
                     if let textBinding, let placeholder = textFieldPlaceholder {
-                        Group {
-                            if textFieldIsSecure {
-                                SecureField(placeholder, text: textBinding)
-                            } else {
-                                TextField(placeholder, text: textBinding)
-                            }
-                        }
-                        .font(.subheadline)
+                        XOSTextField(
+                            id: "dialog-\(title)",
+                            placeholder: placeholder,
+                            text: textBinding,
+                            isSecure: textFieldIsSecure
+                        )
                         .padding(.horizontal, 12)
                         .padding(.vertical, 10)
                         .background(

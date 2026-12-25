@@ -147,7 +147,7 @@ struct PanoramaView: View {
                                             let maxIdx = max(0, apps.count - 1)
                                             let projected = CGFloat(activeIndex) - (v.predictedEndTranslation.width / max(1, step))
                                             let target = max(0, min(maxIdx, Int(projected.rounded())))
-                                            withAnimation(.interactiveSpring(response: 0.32, dampingFraction: 0.86)) {
+                                            withAnimation(.interactiveSpring(response: 0.26, dampingFraction: 0.90)) {
                                                 activeIndex = target
                                                 horizontalDrag = 0
                                             }
@@ -171,7 +171,7 @@ struct PanoramaView: View {
                                 let maxIdx = max(0, apps.count - 1)
                                 let projected = CGFloat(activeIndex) - (v.predictedEndTranslation.width / max(1, step))
                                 let target = max(0, min(maxIdx, Int(projected.rounded())))
-                                withAnimation(.interactiveSpring(response: 0.32, dampingFraction: 0.86)) {
+                                withAnimation(.interactiveSpring(response: 0.26, dampingFraction: 0.90)) {
                                     activeIndex = target
                                     horizontalDrag = 0
                                 }
@@ -294,6 +294,7 @@ struct XCornerTrigger: View {
     @State private var pressed = false
     @State private var dragOffset: CGSize = .zero
     @State private var lastDragPos: CGSize = .zero
+    @State private var enteredDropZone = false
     @State private var pauseTriggered = false
     @State private var lockTriggered = false
     @State private var pauseWork: DispatchWorkItem?
@@ -322,7 +323,10 @@ struct XCornerTrigger: View {
             pressed: pressed
         )
         .shadow(color: color.opacity(pressed ? 0.55 : 0.18), radius: pressed ? 9 : 4, y: 0)
-        .offset(x: offset.width, y: offset.height)
+        .offset(
+            x: offset.width,
+            y: !s.isUnlocked ? min(0, dragOffset.height * 0.45) : offset.height
+        )
         .scaleEffect(pressed ? 1.07 : 1.0)
         .frame(width: 196, height: 42, alignment: .center)
         .contentShape(Rectangle())
@@ -344,6 +348,17 @@ struct XCornerTrigger: View {
                     let dy = value.translation.height
                     if hypot(dx, dy) > 10 {
                         cancelLock()
+                    }
+
+                    // Retour haptique léger à l'entrée de la zone de dépôt Panorama
+                    if s.isUnlocked && s.openAppID != nil && !s.showPano {
+                        let nowInZone = dy < -115
+                        if nowInZone && !enteredDropZone {
+                            enteredDropZone = true
+                            XOSHaptics.select()
+                        } else if !nowInZone && enteredDropZone {
+                            enteredDropZone = false
+                        }
                     }
 
                     // Tant que le doigt bouge, on annule le timer : la page ne saute jamais au centre en plein mouvement
@@ -382,6 +397,8 @@ struct XCornerTrigger: View {
                     let alreadyLocked = lockTriggered
                     cancelPause()
                     cancelLock()
+                    let wasInDropZone = enteredDropZone
+                    enteredDropZone = false
                     pauseTriggered = false
                     lockTriggered = false
                     pressed = false
@@ -392,6 +409,13 @@ struct XCornerTrigger: View {
                     }
 
                     if alreadyOpenedSwitcher || alreadyLocked { return }
+                    if s.isUnlocked && s.openAppID != nil && !s.showPano && (wasInDropZone || dy < -115) {
+                        XOSHaptics.medium()
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.94)) {
+                            s.openPano()
+                        }
+                        return
+                    }
                     handleRelease(dx: dx, dy: dy, predX: predX, predY: predY)
                 }
         )
@@ -430,9 +454,17 @@ struct XCornerTrigger: View {
         }
 
         if (dy < -36 || (dy < -16 && predY < -140)) && abs(dy) >= abs(dx) * 1.1 {
-            XOSHaptics.light()
-            withAnimation(.spring(response: 0.30, dampingFraction: 0.98)) {
-                s.goHome()
+            if s.openAppID == nil && !s.showPano {
+                // Depuis l'écran d'accueil : un simple glissement vers le haut ouvre Panorama
+                XOSHaptics.medium()
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.94)) {
+                    s.openPano()
+                }
+            } else {
+                XOSHaptics.light()
+                withAnimation(.spring(response: 0.30, dampingFraction: 0.98)) {
+                    s.goHome()
+                }
             }
         } else if (abs(dx) > 36 || (abs(dx) > 16 && abs(predX) > 140)) && abs(dx) >= abs(dy) * 1.15 {
             guard !s.recentApps.isEmpty else { return }
@@ -448,7 +480,7 @@ struct XCornerTrigger: View {
                 nextIdx = 0
             }
             XOSHaptics.light()
-            withAnimation(.interactiveSpring(response: 0.32, dampingFraction: 0.86)) {
+            withAnimation(.interactiveSpring(response: 0.26, dampingFraction: 0.90)) {
                 s.openApp(s.recentApps[nextIdx])
             }
         }
