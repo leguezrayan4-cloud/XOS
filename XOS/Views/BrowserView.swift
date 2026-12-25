@@ -47,11 +47,8 @@ struct BrowserView: View {
                 addressText = newURL
             }
         }
-        .sheet(isPresented: $showBookmarks) {
+        .xosModal(isPresented: $showBookmarks, title: s.t("Favoris", "Bookmarks")) {
             bookmarksSheet
-                .environmentObject(s)
-                .preferredColorScheme(s.isDark ? .dark : .light)
-                .environment(\.colorScheme, s.isDark ? .dark : .light)
         }
     }
 
@@ -288,8 +285,7 @@ struct BrowserView: View {
     }
 
     private var bookmarksSheet: some View {
-        NavigationStack {
-            Group {
+        Group {
                 if s.browserBookmarks.isEmpty {
                     VStack(spacing: 12) {
                         Image(systemName: "star")
@@ -340,16 +336,7 @@ struct BrowserView: View {
                     }
                 }
             }
-            .background((s.isDark ? Color(hex: "07080c") : Color(hex: "f4f5f8")).ignoresSafeArea())
-            .navigationTitle(s.t("Favoris", "Bookmarks"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(s.t("Fermer", "Close")) { showBookmarks = false }
-                        .foregroundStyle(s.accentColor)
-                }
-            }
-        }
+        .frame(minHeight: 180)
     }
 
     private func submitAddress(_ input: String) {

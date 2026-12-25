@@ -293,6 +293,7 @@ struct XCornerTrigger: View {
 
     @State private var pressed = false
     @State private var dragOffset: CGSize = .zero
+    @State private var lastDragPos: CGSize = .zero
     @State private var pauseTriggered = false
     @State private var lockTriggered = false
     @State private var pauseWork: DispatchWorkItem?
@@ -345,18 +346,27 @@ struct XCornerTrigger: View {
                         cancelLock()
                     }
 
-                    // Geste iOS : glisser vers le haut et faire une courte pause -> Panorama
-                    if s.isUnlocked && dy < -36 && abs(dy) > abs(dx) * 1.1 {
-                        if pauseWork == nil && !pauseTriggered && !lockTriggered {
+                    // Tant que le doigt bouge, on annule le timer : la page ne saute jamais au centre en plein mouvement
+                    let moveStep = hypot(dx - lastDragPos.width, dy - lastDragPos.height)
+                    if moveStep > 6 {
+                        cancelPause()
+                        lastDragPos = value.translation
+                    }
+
+                    // Geste iOS : Panorama ne s'ouvre QUE si tu montes ET que ton doigt reste vraiment immobile
+                    if s.isUnlocked && dy < -36 && abs(dy) > abs(dx) * 1.1 && !pauseTriggered && !lockTriggered {
+                        if pauseWork == nil {
                             let work = DispatchWorkItem {
+                                guard pressed, !lockTriggered else { return }
                                 pauseTriggered = true
                                 XOSHaptics.medium()
-                                withAnimation(.interactiveSpring(response: 0.34, dampingFraction: 0.86)) {
+                                withAnimation(.spring(response: 0.28, dampingFraction: 0.95)) {
+                                    s.gestureTracker.cornerDrag = .zero
                                     s.openPano()
                                 }
                             }
                             pauseWork = work
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.26, execute: work)
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.30, execute: work)
                         }
                     } else {
                         cancelPause()
@@ -376,6 +386,7 @@ struct XCornerTrigger: View {
                     lockTriggered = false
                     pressed = false
                     dragOffset = .zero
+                    lastDragPos = .zero
                     withAnimation(.interactiveSpring(response: 0.28, dampingFraction: 0.86)) {
                         s.gestureTracker.cornerDrag = .zero
                     }

@@ -65,14 +65,19 @@ struct NotesView: View {
             }
         }
         .animation(.spring(response: 0.34, dampingFraction: 0.86), value: editingID)
-        .alert(s.t("Nouveau dossier", "New folder"), isPresented: $showNewFolder) {
-            TextField(s.t("Nom du dossier", "Folder name"), text: $newFolderName)
-            Button(s.t("Annuler", "Cancel"), role: .cancel) { newFolderName = "" }
-            Button(s.t("Créer", "Create")) {
-                s.addNoteFolder(newFolderName)
-                newFolderName = ""
-            }
-        }
+        .xosDialog(
+            isPresented: $showNewFolder,
+            title: s.t("Nouveau dossier", "New folder"),
+            textFieldPlaceholder: s.t("Nom du dossier", "Folder name"),
+            textBinding: $newFolderName,
+            cancelTitle: s.t("Annuler", "Cancel"),
+            actions: [
+                XOSModalAction(title: s.t("Créer", "Create"), isPrimary: true) {
+                    s.addNoteFolder(newFolderName)
+                    newFolderName = ""
+                }
+            ]
+        )
     }
 
     private var listScreen: some View {

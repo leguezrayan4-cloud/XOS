@@ -182,17 +182,11 @@ struct HomeView: View {
                 extraPages = 0
             }
         }
-        .sheet(isPresented: $showLayoutsSheet) {
+        .xosModal(isPresented: $showLayoutsSheet, title: s.t("Écrans d’accueil", "Saved Home layouts")) {
             layoutsSheet
-                .environmentObject(s)
-                .preferredColorScheme(s.isDark ? .dark : .light)
-                .environment(\.colorScheme, s.isDark ? .dark : .light)
         }
-        .sheet(isPresented: $showDockPicker) {
+        .xosModal(isPresented: $showDockPicker, title: s.t("App du dock", "Dock app")) {
             dockAppPickerSheet
-                .environmentObject(s)
-                .preferredColorScheme(s.isDark ? .dark : .light)
-                .environment(\.colorScheme, s.isDark ? .dark : .light)
         }
     }
 
@@ -599,8 +593,7 @@ struct HomeView: View {
 
     // MARK: - Feuille de sauvegarde / chargement d'écrans d'accueil
     private var layoutsSheet: some View {
-        NavigationStack {
-            VStack(spacing: 14) {
+        VStack(spacing: 14) {
                 HStack(spacing: 10) {
                     TextField(s.t("Nom de la disposition…", "Layout name…"), text: $newLayoutName)
                         .font(.subheadline)
@@ -677,16 +670,7 @@ struct HomeView: View {
                     }
                 }
             }
-            .background((s.isDark ? Color(hex: "07080c") : Color(hex: "f4f5f8")).ignoresSafeArea())
-            .navigationTitle(s.t("Écrans d’accueil enregistrés", "Saved Home layouts"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(s.t("Fermer", "Close")) { showLayoutsSheet = false }
-                        .foregroundStyle(s.accentColor)
-                }
-            }
-        }
+        .frame(minHeight: 240)
     }
 
 
@@ -774,11 +758,12 @@ struct HomeView: View {
 
     private var dockAppPickerSheet: some View {
         let idx = selectedDockEditIndex ?? 0
-        return NavigationStack {
-            List {
+        return ScrollView {
+            LazyVStack(spacing: 8) {
                 ForEach(xBaseApps, id: \.id) { (app: XOSAppItem) in
                     let isCurrent = s.dockAppIDs.indices.contains(idx) && s.dockAppIDs[idx] == app.id
                     Button {
+                        XOSHaptics.light()
                         var copy = s.dockAppIDs
                         if let existing = copy.firstIndex(of: app.id), existing != idx {
                             copy.swapAt(existing, idx)
@@ -803,7 +788,8 @@ struct HomeView: View {
                                 badgeCount: 0
                             )
                             Text(s.appName(app))
-                                .foregroundStyle(.primary)
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(s.isDark ? .white : .black)
                             Spacer()
                             if isCurrent {
                                 Image(systemName: "checkmark")
@@ -811,19 +797,15 @@ struct HomeView: View {
                                     .fontWeight(.semibold)
                             }
                         }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .xosCard(isDark: s.isDark, accent: isCurrent ? s.accentColor : s.accentColor.opacity(0.4), corner: 16, sharp: 4, glowIntensity: isCurrent ? 0.8 : 0.35)
                     }
+                    .buttonStyle(.plain)
                 }
             }
-            .navigationTitle(s.t("App du dock", "Dock app"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(s.t("Fermer", "Close")) {
-                        selectedDockEditIndex = nil
-                        showDockPicker = false
-                    }
-                }
-            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
         }
     }
 

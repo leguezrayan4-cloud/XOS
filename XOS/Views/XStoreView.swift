@@ -138,8 +138,7 @@ struct XStoreView: View {
                 Spacer(minLength: 4)
 
                 if busyIDs.contains(app.id) {
-                    ProgressView()
-                        .tint(s.accentColor)
+                    XOSLoader(size: 20, color: s.accentColor)
                         .frame(width: 72)
                 } else if app.isInstalled {
                     Text(s.t("Installée", "Installed"))
@@ -302,7 +301,7 @@ struct XStoreView: View {
                     } label: {
                         HStack(spacing: 6) {
                             if isCheckingUpdates {
-                                ProgressView().tint(.white).scaleEffect(0.8)
+                                XOSLoader(size: 16, color: .white)
                             } else {
                                 Image(systemName: "arrow.triangle.2.circlepath")
                             }
@@ -330,8 +329,7 @@ struct XStoreView: View {
                 }
 
                 if isUpdatingAll {
-                    ProgressView(value: updateProgress)
-                        .tint(s.accentColor)
+                    XOSProgressBar(value: updateProgress, color: s.accentColor, isDark: s.isDark)
                 }
             }
             .padding(16)
@@ -362,7 +360,7 @@ struct XStoreView: View {
                             }
                             Spacer()
                             if busyIDs.contains(app.id) || isUpdatingAll {
-                                ProgressView().tint(s.accentColor)
+                                XOSLoader(size: 18, color: s.accentColor)
                             } else {
                                 Button {
                                     updateSingleWithAnimation(app.id)

@@ -89,10 +89,8 @@ struct CalculatorView: View {
                 .padding(.bottom, 22)
             }
         }
-        .sheet(isPresented: $showHistory) {
+        .xosModal(isPresented: $showHistory, title: s.t("Historique", "History")) {
             historySheet
-                .preferredColorScheme(s.isDark ? .dark : .light)
-                .environment(\.colorScheme, s.isDark ? .dark : .light)
         }
     }
 
@@ -197,51 +195,59 @@ struct CalculatorView: View {
     }
 
     private var historySheet: some View {
-        NavigationStack {
-            Group {
-                if s.calcHistory.isEmpty {
-                    VStack(spacing: 10) {
-                        Image(systemName: "clock")
-                            .font(.system(size: 36, weight: .ultraLight))
-                            .foregroundStyle(.secondary)
-                        Text(s.t("Aucun calcul enregistré", "No calculations yet"))
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    List(s.calcHistory) { item in
-                        Button {
-                            expression = item.expression
-                            display = item.result
-                            justEvaluated = true
-                            showHistory = false
-                        } label: {
-                            VStack(alignment: .trailing, spacing: 4) {
-                                Text(item.expression)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                Text("= \(item.result)")
-                                    .font(.title3.weight(.semibold).monospacedDigit())
-                                    .foregroundStyle(.primary)
+        VStack(spacing: 10) {
+            if s.calcHistory.isEmpty {
+                VStack(spacing: 10) {
+                    Image(systemName: "clock")
+                        .font(.system(size: 36, weight: .ultraLight))
+                        .foregroundStyle(.secondary)
+                    Text(s.t("Aucun calcul enregistré", "No calculations yet"))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 36)
+                .frame(maxWidth: .infinity)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 8) {
+                        ForEach(s.calcHistory) { item in
+                            Button {
+                                XOSHaptics.light()
+                                expression = item.expression
+                                display = item.result
+                                justEvaluated = true
+                                showHistory = false
+                            } label: {
+                                VStack(alignment: .trailing, spacing: 3) {
+                                    Text(item.expression)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                    Text("= \(item.result)")
+                                        .font(.title3.weight(.semibold).monospacedDigit())
+                                        .foregroundStyle(s.isDark ? .white : .black)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .trailing)
+                                .padding(12)
+                                .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 16, sharp: 4, glowIntensity: 0.45)
                             }
-                            .frame(maxWidth: .infinity, alignment: .trailing)
-                            .padding(.vertical, 2)
+                            .buttonStyle(.plain)
                         }
                     }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
                 }
-            }
-            .navigationTitle(s.t("Historique", "History"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(s.t("Fermer", "Close")) { showHistory = false }
+
+                Button {
+                    XOSHaptics.light()
+                    s.clearCalcHistory()
+                } label: {
+                    Text(s.t("Effacer l’historique", "Clear history"))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.red)
+                        .padding(.vertical, 8)
                 }
-                if !s.calcHistory.isEmpty {
-                    ToolbarItem(placement: .destructiveAction) {
-                        Button(s.t("Effacer", "Clear")) { s.clearCalcHistory() }
-                    }
-                }
+                .buttonStyle(.plain)
+                .padding(.bottom, 10)
             }
         }
     }

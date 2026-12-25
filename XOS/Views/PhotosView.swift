@@ -215,16 +215,16 @@ struct PhotosView: View {
             }
         }
         .animation(.spring(response: 0.34, dampingFraction: 0.86), value: selectedPhotoID)
-        .confirmationDialog(
-            s.t("Vider tous les favoris ?", "Clear all favorites?"),
+        .xosDialog(
             isPresented: $showClearFavsConfirm,
-            titleVisibility: .visible
-        ) {
-            Button(s.t("Vider les favoris", "Clear favorites"), role: .destructive) {
-                s.clearFavoritePhotos()
-            }
-            Button(s.t("Annuler", "Cancel"), role: .cancel) {}
-        }
+            title: s.t("Vider tous les favoris ?", "Clear all favorites?"),
+            cancelTitle: s.t("Annuler", "Cancel"),
+            actions: [
+                XOSModalAction(title: s.t("Vider les favoris", "Clear favorites"), isDestructive: true) {
+                    s.clearFavoritePhotos()
+                }
+            ]
+        )
     }
 
     private func filterChip(_ f: XOSPhotoFilterTab, title: String) -> some View {
@@ -371,37 +371,37 @@ private struct PhotoDetailOverlay: View {
         .onAppear {
             captionText = item.caption
         }
-        .confirmationDialog(
-            s.t("Définir comme fond d’écran", "Set as wallpaper"),
+        .xosDialog(
             isPresented: $showWallpaperChoice,
-            titleVisibility: .visible
-        ) {
-            Button(s.t("Écran verrouillé", "Lock screen")) {
-                s.setWallpaper(mode: .photo, photoID: item.id, target: .lock)
-                s.showXOSNotification(title: s.t("Fond d’écran mis à jour", "Wallpaper updated"), message: s.t("Appliquée à l’écran verrouillé.", "Applied to Lock screen."), symbol: "photo.fill", appID: "photos")
-            }
-            Button(s.t("Écran d’accueil", "Home screen")) {
-                s.setWallpaper(mode: .photo, photoID: item.id, target: .home)
-                s.showXOSNotification(title: s.t("Fond d’écran mis à jour", "Wallpaper updated"), message: s.t("Appliquée à l’écran d’accueil.", "Applied to Home screen."), symbol: "photo.fill", appID: "photos")
-            }
-            Button(s.t("Les deux", "Both")) {
-                s.setWallpaper(mode: .photo, photoID: item.id, target: .both)
-                s.showXOSNotification(title: s.t("Fond d’écran mis à jour", "Wallpaper updated"), message: s.t("Appliquée aux deux écrans.", "Applied to both screens."), symbol: "photo.fill", appID: "photos")
-            }
-            Button(s.t("Annuler", "Cancel"), role: .cancel) {}
-        }
-        .confirmationDialog(
-            s.t("Supprimer cette photo ?", "Delete this photo?"),
+            title: s.t("Définir comme fond d’écran", "Set as wallpaper"),
+            cancelTitle: s.t("Annuler", "Cancel"),
+            actions: [
+                XOSModalAction(title: s.t("Écran verrouillé", "Lock screen")) {
+                    s.setWallpaper(mode: .photo, photoID: item.id, target: .lock)
+                    s.showXOSNotification(title: s.t("Fond d’écran mis à jour", "Wallpaper updated"), message: s.t("Appliquée à l’écran verrouillé.", "Applied to Lock screen."), symbol: "photo.fill", appID: "photos")
+                },
+                XOSModalAction(title: s.t("Écran d’accueil", "Home screen")) {
+                    s.setWallpaper(mode: .photo, photoID: item.id, target: .home)
+                    s.showXOSNotification(title: s.t("Fond d’écran mis à jour", "Wallpaper updated"), message: s.t("Appliquée à l’écran d’accueil.", "Applied to Home screen."), symbol: "photo.fill", appID: "photos")
+                },
+                XOSModalAction(title: s.t("Les deux", "Both"), isPrimary: true) {
+                    s.setWallpaper(mode: .photo, photoID: item.id, target: .both)
+                    s.showXOSNotification(title: s.t("Fond d’écran mis à jour", "Wallpaper updated"), message: s.t("Appliquée aux deux écrans.", "Applied to both screens."), symbol: "photo.fill", appID: "photos")
+                }
+            ]
+        )
+        .xosDialog(
             isPresented: $showDeleteConfirm,
-            titleVisibility: .visible
-        ) {
-            Button(s.t("Supprimer", "Delete"), role: .destructive) {
-                s.updatePhotoCaption(item.id, caption: captionText)
-                s.deletePhoto(item.id)
-                onClose()
-            }
-            Button(s.t("Annuler", "Cancel"), role: .cancel) {}
-        }
+            title: s.t("Supprimer cette photo ?", "Delete this photo?"),
+            cancelTitle: s.t("Annuler", "Cancel"),
+            actions: [
+                XOSModalAction(title: s.t("Supprimer", "Delete"), isDestructive: true) {
+                    s.updatePhotoCaption(item.id, caption: captionText)
+                    s.deletePhoto(item.id)
+                    onClose()
+                }
+            ]
+        )
     }
 
     private func dateText(_ d: Date) -> String {

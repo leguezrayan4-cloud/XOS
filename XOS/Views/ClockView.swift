@@ -49,17 +49,14 @@ struct ClockView: View {
                     .padding(.top, 8)
             }
         }
-        .sheet(isPresented: $showAddCity) {
-            AddWorldClockSheet()
-                .environmentObject(s)
-                .preferredColorScheme(s.isDark ? .dark : .light)
-                .environment(\.colorScheme, s.isDark ? .dark : .light)
+        .xosModal(isPresented: $showAddCity, title: s.t("Ajouter une ville", "Add city")) {
+            AddWorldClockSheet { showAddCity = false }
         }
-        .sheet(isPresented: $showAlarmSheet) {
-            AlarmEditorSheet(existing: editingAlarm)
-                .environmentObject(s)
-                .preferredColorScheme(s.isDark ? .dark : .light)
-                .environment(\.colorScheme, s.isDark ? .dark : .light)
+        .xosModal(
+            isPresented: $showAlarmSheet,
+            title: editingAlarm == nil ? s.t("Nouvelle alarme", "New alarm") : s.t("Modifier l'alarme", "Edit alarm")
+        ) {
+            AlarmEditorSheet(existing: editingAlarm) { showAlarmSheet = false }
         }
     }
 
@@ -292,7 +289,7 @@ private struct WorldClockTabView: View {
 
 private struct AddWorldClockSheet: View {
     @EnvironmentObject var s: XOSState
-    @Environment(\.dismiss) private var dismiss
+    var onClose: () -> Void = {}
     @State private var query = ""
 
     private let catalog: [(city: String, tz: String)] = [
@@ -322,40 +319,57 @@ private struct AddWorldClockSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List(filtered, id: \.tz) { item in
-                let alreadyAdded = s.worldClocks.contains { $0.timeZoneID == item.tz }
-                Button {
-                    s.addWorldClock(city: item.city, timeZoneID: item.tz)
-                    dismiss()
-                } label: {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(item.city)
-                                .font(.body.weight(.medium))
-                                .foregroundStyle(.primary)
-                            Text(item.tz.replacingOccurrences(of: "_", with: " "))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+        VStack(spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                TextField(s.t("Rechercher une ville", "Search city"), text: $query)
+                    .font(.subheadline)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 40)
+            .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 14, sharp: 4, glowIntensity: 0.5)
+            .padding(.horizontal, 14)
+            .padding(.top, 10)
+
+            ScrollView {
+                LazyVStack(spacing: 8) {
+                    ForEach(filtered, id: \.tz) { item in
+                        let alreadyAdded = s.worldClocks.contains { $0.timeZoneID == item.tz }
+                        Button {
+                            XOSHaptics.light()
+                            s.addWorldClock(city: item.city, timeZoneID: item.tz)
+                            onClose()
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.city)
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundStyle(s.isDark ? .white : .black)
+                                    Text(item.tz.replacingOccurrences(of: "_", with: " "))
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                if alreadyAdded {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .foregroundStyle(s.accentColor)
+                                }
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 16, sharp: 4, glowIntensity: alreadyAdded ? 0.8 : 0.35)
                         }
-                        Spacer()
-                        if alreadyAdded {
-                            Image(systemName: "checkmark.circle.fill")
-                                .foregroundStyle(s.accentColor)
-                        }
+                        .buttonStyle(.plain)
+                        .disabled(alreadyAdded)
                     }
                 }
-                .disabled(alreadyAdded)
-            }
-            .searchable(text: $query, prompt: s.t("Rechercher une ville", "Search city"))
-            .navigationTitle(s.t("Ajouter une ville", "Add city"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(s.t("Fermer", "Close")) { dismiss() }
-                }
+                .padding(.horizontal, 14)
+                .padding(.bottom, 14)
             }
         }
+        .frame(minHeight: 280)
     }
 }
 
@@ -411,12 +425,15 @@ private struct AlarmsTabView: View {
                                 Spacer()
 
                                 VStack(alignment: .trailing, spacing: 10) {
-                                    Toggle("", isOn: Binding(
-                                        get: { alarm.isEnabled },
-                                        set: { _ in s.toggleAlarm(alarm.id) }
-                                    ))
-                                    .labelsHidden()
-                                    .tint(s.accentColor)
+                                    XOSToggle(
+                                        isOn: Binding(
+                                            get: { alarm.isEnabled },
+                                            set: { _ in s.toggleAlarm(alarm.id) }
+                                        ),
+                                        style: s.controlStyle,
+                                        accent: s.accentColor,
+                                        isDark: s.isDark
+                                    )
 
                                     Button {
                                         withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
@@ -453,10 +470,11 @@ private struct AlarmsTabView: View {
 
 private struct AlarmEditorSheet: View {
     @EnvironmentObject var s: XOSState
-    @Environment(\.dismiss) private var dismiss
     let existing: XOSAlarm?
+    var onClose: () -> Void = {}
 
-    @State private var selectedDate: Date = Date()
+    @State private var hour: Int = 7
+    @State private var minute: Int = 0
     @State private var label: String = ""
     @State private var repeatDays: Set<Int> = []
 
@@ -467,55 +485,70 @@ private struct AlarmEditorSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    DatePicker("", selection: $selectedDate, displayedComponents: .hourAndMinute)
-                        .datePickerStyle(.wheel)
-                        .labelsHidden()
-                        .frame(maxWidth: .infinity)
+        ScrollView {
+            VStack(spacing: 16) {
+                HStack(spacing: 16) {
+                    XOSWheelPicker(title: s.t("H", "H"), range: 0...23, selection: $hour)
+                    Text(":")
+                        .font(.title.weight(.bold))
+                        .foregroundStyle(s.accentColor)
+                    XOSWheelPicker(title: s.t("Min", "Min"), range: 0...59, selection: $minute)
                 }
+                .padding(.top, 8)
 
-                Section(s.t("Détails", "Details")) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(s.t("Détails", "Details"))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
                     TextField(s.t("Nom (ex. Réveil)", "Label (e.g. Wake up)"), text: $label)
+                        .font(.subheadline)
+                        .padding(.horizontal, 12)
+                        .frame(height: 40)
+                        .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 12, sharp: 3, glowIntensity: 0.45)
                 }
 
-                Section(s.t("Répétition", "Repeat")) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(s.t("Répétition", "Repeat"))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
                     HStack(spacing: 8) {
                         ForEach(dayLabels, id: \.0) { day, letter in
                             let on = repeatDays.contains(day)
                             Button {
+                                XOSHaptics.light()
                                 if on { repeatDays.remove(day) } else { repeatDays.insert(day) }
                             } label: {
                                 Text(letter)
                                     .font(.caption.weight(.bold))
-                                    .foregroundStyle(on ? Color.white : .primary)
+                                    .foregroundStyle(on ? Color.black.opacity(0.9) : (s.isDark ? .white : .black))
                                     .frame(maxWidth: .infinity)
                                     .frame(height: 36)
-                                    .background(on ? s.accentColor : Color.secondary.opacity(0.18), in: Circle())
+                                    .background(on ? s.accentColor : Color.secondary.opacity(0.18), in: XOSAsymmetricShape(corner: 10, sharp: 3))
                             }
                             .buttonStyle(.plain)
                         }
                     }
-                    .padding(.vertical, 4)
                 }
-            }
-            .navigationTitle(existing == nil ? s.t("Nouvelle alarme", "New alarm") : s.t("Modifier l'alarme", "Edit alarm"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(s.t("Annuler", "Cancel")) { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(s.t("Enregistrer", "Save")) {
-                        let comps = Calendar.current.dateComponents([.hour, .minute], from: selectedDate)
-                        let h = comps.hour ?? 7
-                        let m = comps.minute ?? 0
+
+                HStack(spacing: 10) {
+                    Button {
+                        XOSHaptics.light()
+                        onClose()
+                    } label: {
+                        Text(s.t("Annuler", "Cancel"))
+                            .font(.subheadline.weight(.medium))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 42)
+                    }
+                    .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: s.accentColor, isPrimary: false, corner: 12, sharp: 3))
+
+                    Button {
+                        XOSHaptics.light()
                         if let existing {
                             let updated = XOSAlarm(
                                 id: existing.id,
-                                hour: h,
-                                minute: m,
+                                hour: hour,
+                                minute: minute,
                                 label: label,
                                 isEnabled: true,
                                 repeatDays: Array(repeatDays).sorted()
@@ -523,27 +556,32 @@ private struct AlarmEditorSheet: View {
                             s.updateAlarm(updated)
                         } else {
                             let created = XOSAlarm(
-                                hour: h,
-                                minute: m,
+                                hour: hour,
+                                minute: minute,
                                 label: label,
                                 isEnabled: true,
                                 repeatDays: Array(repeatDays).sorted()
                             )
                             s.addAlarm(created)
                         }
-                        dismiss()
+                        onClose()
+                    } label: {
+                        Text(s.t("Enregistrer", "Save"))
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 42)
                     }
+                    .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: s.accentColor, isPrimary: true, corner: 12, sharp: 3))
                 }
             }
-            .onAppear {
-                if let existing {
-                    var comps = Calendar.current.dateComponents([.year, .month, .day], from: Date())
-                    comps.hour = existing.hour
-                    comps.minute = existing.minute
-                    selectedDate = Calendar.current.date(from: comps) ?? Date()
-                    label = existing.label
-                    repeatDays = Set(existing.repeatDays)
-                }
+            .padding(16)
+        }
+        .onAppear {
+            if let existing {
+                hour = existing.hour
+                minute = existing.minute
+                label = existing.label
+                repeatDays = Set(existing.repeatDays)
             }
         }
     }
@@ -774,21 +812,12 @@ private struct TimerTabView: View {
                                 .foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                            HStack(spacing: 0) {
-                                Picker("H", selection: $pickHours) {
-                                    ForEach(0..<24, id: \.self) { Text("\($0) h").tag($0) }
-                                }
-                                .pickerStyle(.wheel)
-                                Picker("M", selection: $pickMinutes) {
-                                    ForEach(0..<60, id: \.self) { Text("\($0) min").tag($0) }
-                                }
-                                .pickerStyle(.wheel)
-                                Picker("S", selection: $pickSeconds) {
-                                    ForEach(0..<60, id: \.self) { Text("\($0) s").tag($0) }
-                                }
-                                .pickerStyle(.wheel)
+                            HStack(spacing: 14) {
+                                XOSWheelPicker(title: "h", range: 0...23, selection: $pickHours)
+                                XOSWheelPicker(title: "min", range: 0...59, selection: $pickMinutes)
+                                XOSWheelPicker(title: "s", range: 0...59, selection: $pickSeconds)
                             }
-                            .frame(height: 110)
+                            .frame(maxWidth: .infinity)
                             .onChange(of: pickHours) { _ in applyCustom() }
                             .onChange(of: pickMinutes) { _ in applyCustom() }
                             .onChange(of: pickSeconds) { _ in applyCustom() }

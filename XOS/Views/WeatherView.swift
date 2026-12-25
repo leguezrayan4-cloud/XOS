@@ -39,23 +39,18 @@ struct WeatherView: View {
                     .padding(.bottom, 42)
                 }
                 .scrollIndicators(.hidden)
-                .refreshable {
-                    await fetchWeather()
-                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task(id: "\(s.weatherLat),\(s.weatherLon)") {
             await fetchWeather()
         }
-        .sheet(isPresented: $showCitySearch) {
+        .xosModal(isPresented: $showCitySearch, title: s.t("Choisir une ville", "Choose a city")) {
             WeatherCitySearchSheet { name, lat, lon in
                 s.setWeatherLocation(city: name, lat: lat, lon: lon)
                 showCitySearch = false
             }
             .environmentObject(s)
-            .preferredColorScheme(s.isDark ? .dark : .light)
-            .environment(\.colorScheme, s.isDark ? .dark : .light)
         }
     }
 
@@ -97,8 +92,7 @@ struct WeatherView: View {
 
     private var loadingCard: some View {
         VStack(spacing: 14) {
-            ProgressView()
-                .tint(s.accentColor)
+            XOSLoader(size: 24, color: s.accentColor)
             Text(s.t("Chargement de la météo…", "Loading weather…"))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -361,8 +355,7 @@ private struct WeatherCitySearchSheet: View {
     @State private var searchError: String? = nil
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 14) {
+        VStack(spacing: 14) {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
                         .opacity(0.55)
@@ -372,7 +365,16 @@ private struct WeatherCitySearchSheet: View {
                             Task { await search() }
                         }
                     if isSearching {
-                        ProgressView().scaleEffect(0.8)
+                        XOSLoader(size: 16, color: s.accentColor)
+                    } else {
+                        Button {
+                            Task { await search() }
+                        } label: {
+                            Text(s.t("OK", "Go"))
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(s.accentColor)
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
                 .padding(.horizontal, 14)
@@ -418,23 +420,8 @@ private struct WeatherCitySearchSheet: View {
                 }
                 .scrollIndicators(.hidden)
             }
-            .padding(.top, 12)
-            .background((s.isDark ? Color(hex: "07080c") : Color(hex: "f4f5f8")).ignoresSafeArea())
-            .navigationTitle(s.t("Choisir une ville", "Choose a city"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(s.t("Fermer", "Close")) { dismiss() }
-                        .foregroundStyle(s.accentColor)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(s.t("OK", "Go")) {
-                        Task { await search() }
-                    }
-                    .foregroundStyle(s.accentColor)
-                }
-            }
-        }
+        .padding(.top, 12)
+        .frame(minHeight: 280)
     }
 
     private func search() async {

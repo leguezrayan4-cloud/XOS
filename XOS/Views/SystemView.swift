@@ -68,8 +68,7 @@ struct SystemView: View {
                         .fill(s.accentColor.opacity(0.16))
                         .frame(width: 48, height: 48)
                     if checkingUpdate {
-                        ProgressView()
-                            .tint(s.accentColor)
+                        XOSLoader(size: 22, color: s.accentColor)
                     } else {
                         Image(systemName: "checkmark.seal.fill")
                             .font(.title2)

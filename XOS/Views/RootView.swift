@@ -415,24 +415,27 @@ private struct LiveAppTransformView<Content: View>: View {
     let accentColor: Color
     @ViewBuilder let content: () -> Content
 
+    @State private var isExpanded: Bool = false
+
     var body: some View {
-        let drag = (isActive && !isPanoOpen) ? tracker.cornerDrag : .zero
+        let shown = isActive && isExpanded
+        let drag = (shown && !isPanoOpen) ? tracker.cornerDrag : .zero
         let clampedY: CGFloat = drag.height < 0 ? drag.height : drag.height * 0.25
         let dist = hypot(drag.width, clampedY)
         let liftProgress = min(1.0, max(0.0, dist / 240.0))
 
         let dynamicScale = max(0.58, 1.0 - liftProgress * 0.42)
-        let scaleX = isActive ? (isPanoOpen ? 0.90 : dynamicScale) : closedScaleX
-        let scaleY = isActive ? (isPanoOpen ? 0.90 : dynamicScale) : closedScaleY
+        let scaleX = shown ? (isPanoOpen ? 0.90 : dynamicScale) : closedScaleX
+        let scaleY = shown ? (isPanoOpen ? 0.90 : dynamicScale) : closedScaleY
 
-        let offX = isActive ? drag.width * 0.52 : closedOffset.width
-        let offY = isActive ? clampedY * 0.42 : closedOffset.height
+        let offX = shown ? drag.width * 0.52 : closedOffset.width
+        let offY = shown ? clampedY * 0.42 : closedOffset.height
 
-        let tiltY = isActive && !isPanoOpen ? Double(max(-10, min(10, drag.width / 22.0))) : 0.0
-        let tiltX = isActive && !isPanoOpen ? Double(max(-8, min(8, -clampedY / 28.0))) : 0.0
+        let tiltY = shown && !isPanoOpen ? Double(max(-10, min(10, drag.width / 22.0))) : 0.0
+        let tiltX = shown && !isPanoOpen ? Double(max(-8, min(8, -clampedY / 28.0))) : 0.0
 
-        let corner = isActive ? max(activeCorner, liftProgress * 36.0) : closedCorner
-        let sharpCorner = isActive ? max(4.0, corner * 0.2) : closedCorner
+        let corner = shown ? max(activeCorner, liftProgress * 36.0) : closedCorner
+        let sharpCorner = shown ? max(4.0, corner * 0.2) : closedCorner
         let shape = XOSAsymmetricShape(corner: corner, sharp: sharpCorner)
 
         content()
@@ -463,7 +466,21 @@ private struct LiveAppTransformView<Content: View>: View {
             .rotation3DEffect(.degrees(tiltX), axis: (x: 1, y: 0, z: 0), perspective: 0.45)
             .scaleEffect(x: scaleX, y: scaleY)
             .offset(x: offX, y: offY)
-            .opacity(isActive ? (isPanoOpen ? 0 : 1) : 0)
+            .opacity(shown ? (isPanoOpen ? 0 : 1) : 0)
+            .onAppear {
+                if isActive && !isExpanded {
+                    DispatchQueue.main.async {
+                        withAnimation(.spring(response: 0.30, dampingFraction: 0.98)) {
+                            isExpanded = true
+                        }
+                    }
+                }
+            }
+            .onChange(of: isActive) { active in
+                withAnimation(.spring(response: 0.30, dampingFraction: 0.98)) {
+                    isExpanded = active
+                }
+            }
     }
 }
 

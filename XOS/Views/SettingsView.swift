@@ -115,28 +115,27 @@ struct SettingsView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(.spring(response: 0.34, dampingFraction: 0.88), value: activePage)
         .animation(.spring(response: 0.36, dampingFraction: 0.88), value: showLockEditor)
-        .sheet(isPresented: $showProfileEditor) {
+        .xosModal(isPresented: $showProfileEditor, title: s.t("Profil XOS", "XOS Profile")) {
             profileEditorSheet
-                .environmentObject(s)
-                .preferredColorScheme(s.isDark ? .dark : .light)
-                .environment(\.colorScheme, s.isDark ? .dark : .light)
         }
-        .alert(pendingWiFiNetwork ?? "Wi-Fi", isPresented: $showWiFiPasswordAlert) {
-            SecureField(s.t("Mot de passe (simulé)", "Password (simulated)"), text: $wifiPasswordDraft)
-            Button(s.t("Annuler", "Cancel"), role: .cancel) {
-                wifiPasswordDraft = ""
-                pendingWiFiNetwork = nil
-            }
-            Button(s.t("Se connecter", "Join")) {
-                if let net = pendingWiFiNetwork {
-                    s.connectWiFi(net)
+        .xosDialog(
+            isPresented: $showWiFiPasswordAlert,
+            title: pendingWiFiNetwork ?? "Wi-Fi",
+            message: s.t("Saisis n’importe quel mot de passe pour simuler la connexion à ce réseau.", "Enter any password to simulate joining this network."),
+            textFieldPlaceholder: s.t("Mot de passe (simulé)", "Password (simulated)"),
+            textFieldIsSecure: true,
+            textBinding: $wifiPasswordDraft,
+            cancelTitle: s.t("Annuler", "Cancel"),
+            actions: [
+                XOSModalAction(title: s.t("Se connecter", "Join"), isPrimary: true) {
+                    if let net = pendingWiFiNetwork {
+                        s.connectWiFi(net)
+                    }
+                    wifiPasswordDraft = ""
+                    pendingWiFiNetwork = nil
                 }
-                wifiPasswordDraft = ""
-                pendingWiFiNetwork = nil
-            }
-        } message: {
-            Text(s.t("Saisis n’importe quel mot de passe pour simuler la connexion à ce réseau.", "Enter any password to simulate joining this network."))
-        }
+            ]
+        )
     }
 
     private var mainHubContent: some View {
@@ -222,6 +221,7 @@ struct SettingsView: View {
             homeScreenCard
             widgetsCard
             navBarCard
+            controlStyleCard
         case .lock:
             lockScreenCard
         case .notifications:
@@ -310,6 +310,7 @@ struct SettingsView: View {
             if matchesAny(["Accueil", "Home", "Icône", "Grille", "Dock"]) { homeScreenCard }
             if matchesAny(["Widget", "Heure", "Batterie", "Minuteur"]) { widgetsCard }
             if matchesAny(["Barre", "Bar", "Navigation", "Encoche", "Notch", "Arc", "Segment", "Couleur", "iOS", "Adaptation"]) { navBarCard }
+            if matchesAny(["Interrupteur", "Toggle", "Curseur", "Slider", "Style", "Contrôle", "Control", "Verre", "Bloc"]) { controlStyleCard }
             if matchesAny(["Verrouillage", "Lock", "Code", "Face ID", "Raccourci"]) { lockScreenCard }
             if matchesAny(["Notifications", "Bannière", "Badge", "Vibration", "Masquer"]) { notificationsCard }
             if matchesAny(["Langue", "Language", "Français", "English"]) { languageCard }
@@ -317,57 +318,79 @@ struct SettingsView: View {
     }
 
     private var profileEditorSheet: some View {
-        NavigationStack {
-            Form {
-                Section(s.t("Photo de profil", "Profile photo")) {
-                    HStack(spacing: 14) {
-                        profileAvatarView(size: 62)
-                        VStack(alignment: .leading, spacing: 6) {
-                            PhotosPicker(selection: $pickedAvatarItem, matching: .images) {
-                                Text(s.t("Choisir une photo", "Choose photo"))
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(s.accentColor)
-                            }
-                            .onChange(of: pickedAvatarItem) { newItem in
-                                guard let newItem else { return }
-                                Task {
-                                    if let data = try? await newItem.loadTransferable(type: Data.self) {
-                                        await MainActor.run {
-                                            s.setProfileAvatar(data)
-                                            pickedAvatarItem = nil
-                                        }
+        ScrollView {
+            VStack(spacing: 16) {
+                HStack(spacing: 14) {
+                    profileAvatarView(size: 62)
+                    VStack(alignment: .leading, spacing: 6) {
+                        PhotosPicker(selection: $pickedAvatarItem, matching: .images) {
+                            Text(s.t("Choisir une photo", "Choose photo"))
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(s.accentColor)
+                        }
+                        .onChange(of: pickedAvatarItem) { newItem in
+                            guard let newItem else { return }
+                            Task {
+                                if let data = try? await newItem.loadTransferable(type: Data.self) {
+                                    await MainActor.run {
+                                        s.setProfileAvatar(data)
+                                        pickedAvatarItem = nil
                                     }
                                 }
                             }
-                            if s.profileAvatarData != nil {
-                                Button(s.t("Retirer la photo", "Remove photo"), role: .destructive) {
-                                    s.setProfileAvatar(nil)
-                                }
-                                .font(.caption)
+                        }
+                        if s.profileAvatarData != nil {
+                            Button(s.t("Retirer la photo", "Remove photo"), role: .destructive) {
+                                s.setProfileAvatar(nil)
                             }
+                            .font(.caption)
                         }
                     }
-                    .padding(.vertical, 4)
+                    Spacer()
                 }
-                Section(s.t("Identité", "Identity")) {
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(s.t("Identité", "Identity"))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
                     TextField(s.t("Nom", "Name"), text: $draftProfileName)
+                        .font(.subheadline)
+                        .padding(.horizontal, 12)
+                        .frame(height: 40)
+                        .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 12, sharp: 3, glowIntensity: 0.45)
                     TextField(s.t("Sous-titre", "Subtitle"), text: $draftProfileSubtitle)
+                        .font(.subheadline)
+                        .padding(.horizontal, 12)
+                        .frame(height: 40)
+                        .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 12, sharp: 3, glowIntensity: 0.45)
                 }
-            }
-            .navigationTitle(s.t("Profil XOS", "XOS Profile"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(s.t("Annuler", "Cancel")) { showProfileEditor = false }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(s.t("Enregistrer", "Save")) {
+
+                HStack(spacing: 10) {
+                    Button {
+                        XOSHaptics.light()
+                        showProfileEditor = false
+                    } label: {
+                        Text(s.t("Annuler", "Cancel"))
+                            .font(.subheadline.weight(.medium))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 42)
+                    }
+                    .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: s.accentColor, isPrimary: false, corner: 12, sharp: 3))
+
+                    Button {
+                        XOSHaptics.light()
                         s.setProfile(name: draftProfileName, subtitle: draftProfileSubtitle)
                         showProfileEditor = false
+                    } label: {
+                        Text(s.t("Enregistrer", "Save"))
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 42)
                     }
-                    .fontWeight(.semibold)
+                    .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: s.accentColor, isPrimary: true, corner: 12, sharp: 3))
                 }
             }
+            .padding(16)
         }
     }
 
@@ -418,7 +441,7 @@ struct SettingsView: View {
             if let status {
                 Text(status).font(.caption).foregroundStyle(.secondary)
             }
-            Toggle("", isOn: isOn).labelsHidden().tint(s.accentColor)
+            XOSToggle(isOn: isOn, style: s.controlStyle, accent: s.accentColor, isDark: s.isDark)
         }
         .frame(minHeight: 46)
     }
@@ -503,9 +526,7 @@ struct SettingsView: View {
                 HStack {
                     Text("Wi-Fi").font(.subheadline.weight(.semibold))
                     Spacer()
-                    Toggle("", isOn: $s.wifiOn)
-                        .labelsHidden()
-                        .tint(s.accentColor)
+                    XOSToggle(isOn: $s.wifiOn, style: s.controlStyle, accent: s.accentColor, isDark: s.isDark)
                         .onChange(of: s.wifiOn) { enabled in
                             if !enabled { s.disconnectWiFi() }
                         }
@@ -730,16 +751,14 @@ struct SettingsView: View {
                     .buttonStyle(.plain)
                 }
                 Spacer()
-                ColorPicker(
-                    "",
+                XOSColorSwatchPicker(
+                    title: "",
                     selection: Binding(
                         get: { s.useCustomAccent ? Color(hex: s.customAccentHex) : s.accentColor },
                         set: { s.setCustomAccent(hex: $0.toHex()) }
-                    ),
-                    supportsOpacity: false
+                    )
                 )
-                .labelsHidden()
-                .frame(width: 36, height: 36)
+                .frame(maxWidth: 160)
             }
             .padding(.top, 4)
             if s.useCustomAccent {
@@ -871,22 +890,20 @@ struct SettingsView: View {
                     .buttonStyle(.plain)
 
                     if activeCustomGrad {
-                        HStack(spacing: 16) {
-                            ColorPicker(
-                                s.t("Couleur 1", "Color 1"),
+                        VStack(spacing: 10) {
+                            XOSColorSwatchPicker(
+                                title: s.t("Couleur 1", "Color 1"),
                                 selection: Binding(
                                     get: { Color(hex: s.customGradColor1Hex) },
                                     set: { s.setCustomGradientColors(hex1: $0.toHex(), hex2: s.customGradColor2Hex) }
-                                ),
-                                supportsOpacity: false
+                                )
                             )
-                            ColorPicker(
-                                s.t("Couleur 2", "Color 2"),
+                            XOSColorSwatchPicker(
+                                title: s.t("Couleur 2", "Color 2"),
                                 selection: Binding(
                                     get: { Color(hex: s.customGradColor2Hex) },
                                     set: { s.setCustomGradientColors(hex1: s.customGradColor1Hex, hex2: $0.toHex()) }
-                                ),
-                                supportsOpacity: false
+                                )
                             )
                         }
                         .font(.caption)
@@ -937,14 +954,16 @@ struct SettingsView: View {
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(s.accentColor)
                 }
-                Slider(
+                XOSSlider(
                     value: Binding(
                         get: { s.wallpaperDim },
                         set: { s.setWallpaperEffects(dim: $0) }
                     ),
-                    in: 0.0...0.7
+                    range: 0.0...0.7,
+                    style: s.controlStyle,
+                    accent: s.accentColor,
+                    isDark: s.isDark
                 )
-                .tint(s.accentColor)
 
                 HStack {
                     Text(s.t("Flou", "Blur"))
@@ -954,14 +973,16 @@ struct SettingsView: View {
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(s.accentColor)
                 }
-                Slider(
+                XOSSlider(
                     value: Binding(
                         get: { s.wallpaperBlur },
                         set: { s.setWallpaperEffects(blur: $0) }
                     ),
-                    in: 0.0...24.0
+                    range: 0.0...24.0,
+                    style: s.controlStyle,
+                    accent: s.accentColor,
+                    isDark: s.isDark
                 )
-                .tint(s.accentColor)
             }
         }
     }
@@ -970,23 +991,20 @@ struct SettingsView: View {
     private var widgetsCard: some View {
         settingsCard(title: s.t("Widgets de l’Accueil", "Home widgets"), icon: "rectangle.grid.1x2.fill") {
             VStack(spacing: 12) {
-                Toggle(s.t("Widget Heure", "Clock widget"), isOn: Binding(
+                XOSToggleRow(title: s.t("Widget Heure", "Clock widget"), isOn: Binding(
                     get: { s.showHomeClockWidget },
                     set: { s.setHomeWidgets(clock: $0) }
                 ))
-                .tint(s.accentColor)
 
-                Toggle(s.t("Widget Batterie", "Battery widget"), isOn: Binding(
+                XOSToggleRow(title: s.t("Widget Batterie", "Battery widget"), isOn: Binding(
                     get: { s.showHomeBatteryWidget },
                     set: { s.setHomeWidgets(battery: $0) }
                 ))
-                .tint(s.accentColor)
 
-                Toggle(s.t("Widget Minuteur", "Timer widget"), isOn: Binding(
+                XOSToggleRow(title: s.t("Widget Minuteur", "Timer widget"), isOn: Binding(
                     get: { s.showHomeTimerWidget },
                     set: { s.setHomeWidgets(timer: $0) }
                 ))
-                .tint(s.accentColor)
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text(s.t("Taille des widgets", "Widget size"))
@@ -1096,25 +1114,17 @@ struct SettingsView: View {
                         XOSHaptics.select()
                         s.setNavBarColorMode(.accent)
                     }
-                    ColorPicker(
-                        s.t("Perso", "Custom"),
+                    XOSColorSwatchPicker(
+                        title: s.t("Perso", "Custom"),
                         selection: Binding(
                             get: { Color(hex: s.navBarCustomHex) },
                             set: { s.setNavBarCustomColor($0) }
-                        ),
-                        supportsOpacity: false
+                        )
                     )
-                    .labelsHidden()
-                    .frame(width: 38, height: 34)
-                    .overlay(
-                        Circle().stroke(s.navBarColorMode == .custom ? s.accentColor : Color.clear, lineWidth: 2)
-                    )
+                    .frame(maxWidth: 160)
                 }
 
-                Toggle(isOn: Binding(
-                    get: { s.adaptForIOS },
-                    set: { s.setAdaptForIOS($0) }
-                )) {
+                HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(s.t("Adaptation d’XOS sous iOS", "Adapt XOS for iOS"))
                             .font(.subheadline.weight(.medium))
@@ -1122,8 +1132,57 @@ struct SettingsView: View {
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
+                    Spacer()
+                    XOSToggle(
+                        isOn: Binding(
+                            get: { s.adaptForIOS },
+                            set: { s.setAdaptForIOS($0) }
+                        ),
+                        style: s.controlStyle,
+                        accent: s.accentColor,
+                        isDark: s.isDark
+                    )
                 }
-                .tint(s.accentColor)
+            }
+        }
+    }
+
+    // MARK: - Style des contrôles XOS (A : Verre fumé / C : Bloc OFF | ON)
+    private var controlStyleCard: some View {
+        settingsCard(title: s.t("Style des contrôles XOS", "XOS control style"), icon: "switch.2") {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 8) {
+                    pillOption(
+                        title: s.t("A — Verre fumé", "A — Smoked glass"),
+                        icon: nil,
+                        selected: s.controlStyle == .smokedGlass
+                    ) {
+                        XOSHaptics.select()
+                        s.setControlStyle(.smokedGlass)
+                    }
+                    pillOption(
+                        title: s.t("C — Bloc OFF | ON", "C — Block OFF | ON"),
+                        icon: nil,
+                        selected: s.controlStyle == .segmentedBlock
+                    ) {
+                        XOSHaptics.select()
+                        s.setControlStyle(.segmentedBlock)
+                    }
+                }
+
+                HStack {
+                    Text(s.t("Aperçu en direct", "Live preview"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    XOSToggle(
+                        isOn: .constant(true),
+                        style: s.controlStyle,
+                        accent: s.accentColor,
+                        isDark: s.isDark,
+                        haptic: false
+                    )
+                }
             }
         }
     }
@@ -1163,37 +1222,26 @@ struct SettingsView: View {
                     Text(s.t("Colonnes", "Columns"))
                         .font(.subheadline)
                     Spacer()
-                    Stepper("\(s.gridColumns)", value: Binding(
+                    XOSStepper(value: Binding(
                         get: { s.gridColumns },
                         set: { s.setHomeCustomization(cols: max(3, min(5, $0))) }
-                    ), in: 3...5)
-                    .labelsHidden()
-                    Text("\(s.gridColumns)")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(s.accentColor)
-                        .frame(width: 22)
+                    ), range: 3...5)
                 }
 
                 HStack {
                     Text(s.t("Lignes", "Rows"))
                         .font(.subheadline)
                     Spacer()
-                    Stepper("\(s.gridRows)", value: Binding(
+                    XOSStepper(value: Binding(
                         get: { s.gridRows },
                         set: { s.setHomeCustomization(rows: max(3, min(6, $0))) }
-                    ), in: 3...6)
-                    .labelsHidden()
-                    Text("\(s.gridRows)")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(s.accentColor)
-                        .frame(width: 22)
+                    ), range: 3...6)
                 }
 
-                Toggle(s.t("Afficher les noms", "Show app names"), isOn: Binding(
+                XOSToggleRow(title: s.t("Afficher les noms", "Show app names"), isOn: Binding(
                     get: { s.showAppLabels },
                     set: { s.setHomeCustomization(showLabels: $0) }
                 ))
-                .tint(s.accentColor)
             }
             .padding(.top, 2)
         }
@@ -1247,29 +1295,25 @@ struct SettingsView: View {
     private var notificationsCard: some View {
         settingsCard(title: s.t("Notifications", "Notifications"), icon: "bell.badge.fill") {
             VStack(spacing: 12) {
-                Toggle(s.t("Bannières dynamiques", "Dynamic banners"), isOn: Binding(
+                XOSToggleRow(title: s.t("Bannières dynamiques", "Dynamic banners"), isOn: Binding(
                     get: { s.notifBannersEnabled },
                     set: { s.setNotifBanners($0) }
                 ))
-                .tint(s.accentColor)
 
-                Toggle(s.t("Badges sur les icônes", "App icon badges"), isOn: Binding(
+                XOSToggleRow(title: s.t("Badges sur les icônes", "App icon badges"), isOn: Binding(
                     get: { s.notifBadgesEnabled },
                     set: { s.setNotifBadges($0) }
                 ))
-                .tint(s.accentColor)
 
-                Toggle(s.t("Vibrations", "Haptics"), isOn: Binding(
+                XOSToggleRow(title: s.t("Vibrations", "Haptics"), isOn: Binding(
                     get: { s.notifHapticsEnabled },
                     set: { s.setNotifHaptics($0) }
                 ))
-                .tint(s.accentColor)
 
-                Toggle(s.t("Masquer le contenu verrouillé", "Hide content when locked"), isOn: Binding(
+                XOSToggleRow(title: s.t("Masquer le contenu verrouillé", "Hide content when locked"), isOn: Binding(
                     get: { s.notifHideContentLocked },
                     set: { s.setNotifHideContentLocked($0) }
                 ))
-                .tint(s.accentColor)
 
                 Divider().opacity(0.2)
 
