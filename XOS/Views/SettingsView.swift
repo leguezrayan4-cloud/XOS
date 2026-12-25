@@ -196,7 +196,7 @@ struct SettingsView: View {
                 rowDivider
                 navRow(icon: "sun.max.fill", title: s.t("Affichage et fond d’écran", "Display & Wallpaper"), page: .display)
                 rowDivider
-                navRow(icon: "square.grid.2x2.fill", title: s.t("Écran d’accueil et widgets", "Home Screen & Widgets"), page: .home)
+                navRow(icon: "square.grid.2x2.fill", title: s.t("Écran d’accueil", "Home Screen"), page: .home)
                 rowDivider
                 navRow(icon: "faceid", title: s.t("Écran verrouillé et Face ID", "Lock Screen & Face ID"), page: .lock)
                 rowDivider
@@ -219,7 +219,6 @@ struct SettingsView: View {
             wallpaperCard
         case .home:
             homeScreenCard
-            widgetsCard
             navBarCard
             controlStyleCard
             keyboardStyleCard
@@ -309,7 +308,6 @@ struct SettingsView: View {
             if matchesAny(["Apparence", "Appearance", "Couleur", "Accent", "Sombre", "Clair", "Dark", "Light"]) { appearanceCard }
             if matchesAny(["Fond", "Wallpaper", "Dégradé", "Photo", "Flou"]) { wallpaperCard }
             if matchesAny(["Accueil", "Home", "Icône", "Grille", "Dock"]) { homeScreenCard }
-            if matchesAny(["Widget", "Heure", "Batterie", "Minuteur"]) { widgetsCard }
             if matchesAny(["Barre", "Bar", "Navigation", "Encoche", "Notch", "Arc", "Segment", "Couleur", "iOS", "Adaptation"]) { navBarCard }
             if matchesAny(["Interrupteur", "Toggle", "Curseur", "Slider", "Style", "Contrôle", "Control", "Verre", "Bloc"]) { controlStyleCard }
             if matchesAny(["Clavier", "Keyboard", "Touche", "AZERTY", "Néon", "Neon"]) { keyboardStyleCard }
@@ -989,54 +987,6 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - Widgets de l'Accueil
-    private var widgetsCard: some View {
-        settingsCard(title: s.t("Widgets de l’Accueil", "Home widgets"), icon: "rectangle.grid.1x2.fill") {
-            VStack(spacing: 12) {
-                XOSToggleRow(title: s.t("Widget Heure", "Clock widget"), isOn: Binding(
-                    get: { s.showHomeClockWidget },
-                    set: { s.setHomeWidgets(clock: $0) }
-                ))
-
-                XOSToggleRow(title: s.t("Widget Batterie", "Battery widget"), isOn: Binding(
-                    get: { s.showHomeBatteryWidget },
-                    set: { s.setHomeWidgets(battery: $0) }
-                ))
-
-                XOSToggleRow(title: s.t("Widget Minuteur", "Timer widget"), isOn: Binding(
-                    get: { s.showHomeTimerWidget },
-                    set: { s.setHomeWidgets(timer: $0) }
-                ))
-
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(s.t("Taille des widgets", "Widget size"))
-                        .font(.caption)
-                        .opacity(0.65)
-                    HStack(spacing: 8) {
-                        widgetSizePill(.compact, title: s.t("Compact", "Compact"))
-                        widgetSizePill(.standard, title: s.t("Standard", "Standard"))
-                        widgetSizePill(.large, title: s.t("Grand", "Large"))
-                    }
-                }
-
-                Divider().opacity(0.2)
-
-                Button {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
-                        s.resetAppOrder()
-                    }
-                } label: {
-                    Label(s.t("Réinitialiser l’ordre des icônes", "Reset icon order"), systemImage: "arrow.counterclockwise")
-                        .font(.caption.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 38)
-                }
-                .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: s.accentColor, corner: 14, sharp: 4))
-            }
-        }
-    }
-
-
     // MARK: - Barre de navigation XOS (3 styles, forme centrale, couleur & adaptation iOS)
     private var navBarCard: some View {
         settingsCard(title: s.t("Barre de navigation", "Navigation bar"), icon: "minus") {
@@ -1513,23 +1463,6 @@ struct SettingsView: View {
         }
         .padding(.horizontal, 6)
         .padding(.top, 4)
-    }
-
-    private func widgetSizePill(_ size: XOSWidgetSize, title: String) -> some View {
-        let selected = s.homeWidgetSize == size
-        return Button {
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
-                s.setHomeWidgetSize(size)
-            }
-        } label: {
-            Text(title)
-                .font(.caption.weight(.medium))
-                .frame(maxWidth: .infinity)
-                .frame(height: 36)
-                .foregroundStyle(selected ? .white : .primary)
-                .background(selected ? s.accentColor : Color.primary.opacity(0.07), in: Capsule())
-        }
-        .buttonStyle(.plain)
     }
 
     // MARK: - Helpers UI

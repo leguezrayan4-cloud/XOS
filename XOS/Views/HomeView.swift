@@ -3,7 +3,6 @@ import UIKit
 
 /// Étape 3 de XOS : Écran d'accueil (Style 1 : verre fumé asymétrique)
 /// - Barre de statut XOS masquée
-/// - Widgets Heure, Batterie et Minuteur avec taille réglable (Compact / Standard / Grand)
 /// - Mode modification persistant (s.isHomeEditing) : ne se ferme qu'avec le bouton OK
 /// - Appui long 1,5 s : déclenchement automatique PENDANT que le doigt est encore appuyé
 /// - Pas de contour bleu autour des icônes en mode édition
@@ -33,10 +32,6 @@ struct HomeView: View {
     @State private var selectedDockEditIndex: Int? = nil
     @State private var showDockPicker = false
     @State private var newLayoutName = ""
-
-    private var hasAnyWidget: Bool {
-        s.showHomeClockWidget || s.showHomeBatteryWidget || s.showHomeTimerWidget
-    }
 
     private func appLookup() -> [String: XOSAppItem] {
         Dictionary(uniqueKeysWithValues: xBaseApps.map { ($0.id, $0) })
@@ -69,11 +64,6 @@ struct HomeView: View {
                         .padding(.bottom, 8)
                         .transition(.move(edge: .top).combined(with: .opacity))
 
-                    if hasAnyWidget {
-                        editWidgetsBar
-                            .padding(.horizontal, horizontalPadding)
-                            .padding(.bottom, 10)
-                    }
                 } else {
                     Spacer().frame(height: 18)
                 }
@@ -239,10 +229,7 @@ struct HomeView: View {
                     let globalSlot = startSlot + localIdx
                     let appID = globalSlot < s.homeSlots.count ? s.homeSlots[globalSlot] : nil
 
-                    if let id = appID, id.hasPrefix("w:") {
-                        HomeGridWidgetTile(token: id, size: tileSize, cellHeight: cellHeight)
-                            .frame(height: cellHeight, alignment: .top)
-                    } else if let id = appID, let app = lookup[id] {
+                    if let id = appID, let app = lookup[id] {
                         Button {
                             cancelEditHold()
                             XOSHaptics.light()
@@ -407,24 +394,18 @@ struct HomeView: View {
                             .frame(width: tileSize + 8, height: tileSize + 8)
                             .offset(y: s.showAppLabels ? -8 : 0)
 
-                        if let id = appID, (lookup[id] != nil || id.hasPrefix("w:")) {
+                        if let id = appID, let app = lookup[id] {
                             // AUCUN contour bleu autour des icônes en mode édition
-                            Group {
-                                if let app = lookup[id] {
-                                    XOSAppIconTile(
-                                        app: app,
-                                        label: s.appName(app),
-                                        size: tileSize,
-                                        shape: s.iconShape,
-                                        style: s.iconStyle,
-                                        accent: s.accentColor,
-                                        showLabel: s.showAppLabels,
-                                        badgeCount: s.badgeCount(for: app.id)
-                                    )
-                                } else {
-                                    HomeGridWidgetTile(token: id, size: tileSize, cellHeight: cellHeight)
-                                }
-                            }
+                            XOSAppIconTile(
+                                app: app,
+                                label: s.appName(app),
+                                size: tileSize,
+                                shape: s.iconShape,
+                                style: s.iconStyle,
+                                accent: s.accentColor,
+                                showLabel: s.showAppLabels,
+                                badgeCount: s.badgeCount(for: app.id)
+                            )
                             .rotationEffect(.degrees(wigglePhase ? (localIdx % 2 == 0 ? 1.8 : -1.8) : (localIdx % 2 == 0 ? -1.8 : 1.8)))
                             .opacity(isDraggingThis ? 0.0 : 1.0)
                             .contentShape(Rectangle())
@@ -465,27 +446,21 @@ struct HomeView: View {
                     .position(x: pt.x, y: pt.y)
                 }
 
-                // Icône ou widget flottant suivi sous le doigt
+                // Icône flottante suivie sous le doigt
                 if let dragging = draggingSlot,
                    dragging < s.homeSlots.count,
                    let id = s.homeSlots[dragging],
-                   (lookup[id] != nil || id.hasPrefix("w:")) {
-                    Group {
-                        if let app = lookup[id] {
-                            XOSAppIconTile(
-                                app: app,
-                                label: s.appName(app),
-                                size: tileSize,
-                                shape: s.iconShape,
-                                style: s.iconStyle,
-                                accent: s.accentColor,
-                                showLabel: s.showAppLabels,
-                                badgeCount: s.badgeCount(for: app.id)
-                            )
-                        } else {
-                            HomeGridWidgetTile(token: id, size: tileSize, cellHeight: cellHeight)
-                        }
-                    }
+                   let app = lookup[id] {
+                    XOSAppIconTile(
+                        app: app,
+                        label: s.appName(app),
+                        size: tileSize,
+                        shape: s.iconShape,
+                        style: s.iconStyle,
+                        accent: s.accentColor,
+                        showLabel: s.showAppLabels,
+                        badgeCount: s.badgeCount(for: app.id)
+                    )
                     .scaleEffect(1.12)
                     .shadow(color: Color.black.opacity(0.14), radius: 8, y: 3)
                     .position(dragLocation == .zero ? dragStartCenter : dragLocation)
@@ -834,152 +809,6 @@ struct HomeView: View {
         XOSFormatters.shortDateTime(d, localeID: s.language == .fr ? "fr_FR" : "en_US")
     }
 
-    // MARK: - Barre de réorganisation & redimensionnement des widgets en mode édition
-    private var editWidgetsBar: some View {
-        HStack(spacing: 8) {
-            ForEach(s.homeEngine.widgetOrder, id: \.self) { wid in
-                let isEnabled = (wid == "clock" && s.showHomeClockWidget)
-                    || (wid == "battery" && s.showHomeBatteryWidget)
-                    || (wid == "timer" && s.showHomeTimerWidget)
-                if isEnabled {
-                    HStack(spacing: 4) {
-                        Button {
-                            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                                s.homeEngine.moveWidget(wid, direction: -1)
-                            }
-                        } label: {
-                            Image(systemName: "chevron.left").font(.caption2.weight(.bold))
-                        }
-                        .buttonStyle(.plain)
-
-                        Text(wid == "clock" ? s.t("Heure", "Time") : (wid == "battery" ? s.t("Batt.", "Batt.") : s.t("Min.", "Timer")))
-                            .font(.caption2.weight(.semibold))
-
-                        Button {
-                            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                                s.homeEngine.moveWidget(wid, direction: 1)
-                            }
-                        } label: {
-                            Image(systemName: "chevron.right").font(.caption2.weight(.bold))
-                        }
-                        .buttonStyle(.plain)
-
-                        Button {
-                            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                                s.setHomeWidgets(
-                                    clock: wid == "clock" ? false : s.showHomeClockWidget,
-                                    battery: wid == "battery" ? false : s.showHomeBatteryWidget,
-                                    timer: wid == "timer" ? false : s.showHomeTimerWidget
-                                )
-                            }
-                        } label: {
-                            Image(systemName: "minus.circle.fill")
-                                .font(.caption2)
-                                .foregroundStyle(.red.opacity(0.85))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .padding(.horizontal, 8)
-                    .frame(height: 30)
-                    .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 10, sharp: 3, glowIntensity: 0.6)
-                }
-            }
-            Spacer()
-            Button {
-                let next: XOSWidgetSize
-                switch s.homeWidgetSize {
-                case .compact: next = .standard
-                case .standard: next = .large
-                case .large: next = .compact
-                }
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
-                    s.setHomeWidgetSize(next)
-                }
-            } label: {
-                Image(systemName: "arrow.up.left.and.arrow.down.right")
-                    .font(.caption2.weight(.bold))
-                    .frame(width: 30, height: 30)
-            }
-            .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: s.accentColor, isPrimary: true, corner: 10, sharp: 3))
-        }
-    }
-
-    // MARK: - Widgets Style 1 avec taille réglable (Compact / Standard / Grand)
-    private var widgetsStrip: some View {
-        let pad: CGFloat = s.homeWidgetSize == .compact ? 8 : (s.homeWidgetSize == .large ? 16 : 12)
-        let fontSize: CGFloat = s.homeWidgetSize == .compact ? 16 : (s.homeWidgetSize == .large ? 26 : 20)
-        let corner: CGFloat = s.homeWidgetSize == .compact ? 15 : (s.homeWidgetSize == .large ? 26 : 20)
-
-        return HStack(spacing: 10) {
-            ForEach(s.homeEngine.widgetOrder, id: \.self) { wid in
-                if wid == "clock" && s.showHomeClockWidget {
-                    TimelineView(.everyMinute) { ctx in
-                        VStack(alignment: .leading, spacing: s.homeWidgetSize == .large ? 8 : 4) {
-                            Label(s.t("Heure", "Time"), systemImage: "clock.fill")
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(s.accentColor)
-                                .labelStyle(.titleAndIcon)
-                            Text(timeString(ctx.date))
-                                .font(.system(size: fontSize, weight: .semibold, design: .rounded))
-                                .monospacedDigit()
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.55)
-                        }
-                        .padding(pad)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .xosCard(isDark: s.isDark, accent: s.accentColor, corner: corner, sharp: 5, glowIntensity: 0.75)
-                    }
-                    .onTapGesture {
-                        withAnimation(.spring(response: 0.34, dampingFraction: 0.88)) {
-                            s.openApp("clock")
-                        }
-                    }
-                    .onLongPressGesture(minimumDuration: 0.5) {
-                        if !s.isHomeEditing { enterEditMode() }
-                    }
-                } else if wid == "battery" && s.showHomeBatteryWidget {
-                    let level = currentBatteryPercent()
-                    VStack(alignment: .leading, spacing: s.homeWidgetSize == .large ? 8 : 4) {
-                        Label(s.t("Batterie", "Battery"), systemImage: level <= 20 ? "battery.25" : "battery.100")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(level <= 20 ? .red : s.accentColor)
-                            .labelStyle(.titleAndIcon)
-                        Text("\(level)%")
-                            .font(.system(size: fontSize, weight: .semibold, design: .rounded))
-                            .monospacedDigit()
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.55)
-                    }
-                    .padding(pad)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .xosCard(isDark: s.isDark, accent: s.accentColor, corner: corner, sharp: 5, glowIntensity: 0.75)
-                    .onLongPressGesture(minimumDuration: 0.5) {
-                        if !s.isHomeEditing { enterEditMode() }
-                    }
-                } else if wid == "timer" && s.showHomeTimerWidget {
-                    HomeTimerWidgetCard(
-                        ticker: s.clockTicker,
-                        isDark: s.isDark,
-                        accent: s.accentColor,
-                        size: s.homeWidgetSize,
-                        label: s.t("Minuteur", "Timer"),
-                        pad: pad,
-                        fontSize: fontSize,
-                        corner: corner
-                    )
-                    .onTapGesture {
-                        withAnimation(.spring(response: 0.34, dampingFraction: 0.88)) {
-                            s.openApp("clock")
-                        }
-                    }
-                    .onLongPressGesture(minimumDuration: 0.5) {
-                        if !s.isHomeEditing { enterEditMode() }
-                    }
-                }
-            }
-        }
-    }
-
     private func currentBatteryPercent() -> Int {
         UIDevice.current.isBatteryMonitoringEnabled = true
         let raw = UIDevice.current.batteryLevel
@@ -1099,122 +928,6 @@ struct XOSAppIconTile: View {
         case .accent: return accent
         case .minimal: return .primary
         }
-    }
-}
-
-private struct HomeTimerWidgetCard: View {
-    @ObservedObject var ticker: XOSClockTicker
-    let isDark: Bool
-    let accent: Color
-    let size: XOSWidgetSize
-    let label: String
-    let pad: CGFloat
-    let fontSize: CGFloat
-    let corner: CGFloat
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: size == .large ? 8 : 4) {
-            Label(label, systemImage: ticker.timerRunning ? "timer.circle.fill" : "timer")
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(ticker.timerRunning ? accent : .secondary)
-                .labelStyle(.titleAndIcon)
-            Text(String(format: "%02d:%02d", ticker.timerRemainingSeconds / 60, ticker.timerRemainingSeconds % 60))
-                .font(.system(size: fontSize, weight: .semibold, design: .rounded))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.55)
-        }
-        .padding(pad)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .xosCard(isDark: isDark, accent: accent, corner: corner, sharp: 5, glowIntensity: ticker.timerRunning ? 1.05 : 0.65)
-    }
-}
-
-
-/// Widget affiché dans une case de la grille (taille 1 case, comme une app)
-private struct HomeGridWidgetTile: View {
-    @EnvironmentObject var s: XOSState
-    let token: String
-    let size: CGFloat
-    let cellHeight: CGFloat
-
-    private var isVisible: Bool {
-        switch token {
-        case "w:clock": return s.showHomeClockWidget
-        case "w:battery": return s.showHomeBatteryWidget
-        case "w:timer": return s.showHomeTimerWidget
-        default: return false
-        }
-    }
-
-    var body: some View {
-        Group {
-            if isVisible {
-                content
-                    .frame(width: size, height: size)
-                    .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 16, sharp: 5, glowIntensity: 0.5)
-            } else {
-                Color.clear.frame(width: size, height: size)
-            }
-        }
-        .frame(height: cellHeight, alignment: .top)
-        .contentShape(Rectangle())
-    }
-
-    @ViewBuilder
-    private var content: some View {
-        switch token {
-        case "w:clock":
-            TimelineView(.everyMinute) { ctx in
-                VStack(spacing: 2) {
-                    Image(systemName: "clock.fill")
-                        .font(.system(size: size * 0.2))
-                        .foregroundStyle(s.accentColor)
-                    Text(XOSFormatters.string(ctx.date, format: "HH:mm", localeID: s.language == .fr ? "fr_FR" : "en_US"))
-                        .font(.system(size: size * 0.24, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
-                }
-                .foregroundStyle(s.isDark ? Color.white : Color.black)
-            }
-        case "w:battery":
-            let level: Int = {
-                UIDevice.current.isBatteryMonitoringEnabled = true
-                let raw = UIDevice.current.batteryLevel
-                return raw < 0 ? 100 : Int((raw * 100).rounded())
-            }()
-            VStack(spacing: 2) {
-                Image(systemName: "battery.100")
-                    .font(.system(size: size * 0.2))
-                    .foregroundStyle(s.accentColor)
-                Text("\(level)%")
-                    .font(.system(size: size * 0.24, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-            }
-            .foregroundStyle(s.isDark ? Color.white : Color.black)
-        default: // timer
-            HomeTimerTileText(ticker: s.clockTicker, size: size, accent: s.accentColor, isDark: s.isDark)
-        }
-    }
-}
-
-/// Affichage du minuteur dans la tuile (se met à jour en direct)
-private struct HomeTimerTileText: View {
-    @ObservedObject var ticker: XOSClockTicker
-    let size: CGFloat
-    let accent: Color
-    let isDark: Bool
-
-    var body: some View {
-        let r = ticker.timerRemainingSeconds
-        VStack(spacing: 2) {
-            Image(systemName: "timer")
-                .font(.system(size: size * 0.2))
-                .foregroundStyle(accent)
-            Text(ticker.timerRunning ? String(format: "%02d:%02d", r / 60, r % 60) : "--:--")
-                .font(.system(size: size * 0.22, weight: .semibold, design: .rounded))
-                .monospacedDigit()
-        }
-        .foregroundStyle(isDark ? Color.white : Color.black)
     }
 }
 
