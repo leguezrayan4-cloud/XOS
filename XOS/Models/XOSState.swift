@@ -732,6 +732,11 @@ final class XOSState: ObservableObject {
         UserDefaults.standard.set(enabled, forKey: "xos_faceid_enabled")
     }
 
+    func setDockAppIDs(_ ids: [String]) {
+        dockAppIDs = ids
+        UserDefaults.standard.set(ids, forKey: "xos_dock_app_ids")
+    }
+
     var hasInternetConnection: Bool {
         !airplaneOn && (wifiOn || fiveGOn)
     }
