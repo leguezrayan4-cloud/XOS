@@ -14,7 +14,6 @@ struct PanoramaView: View {
     @State private var verticalOffsets: [String: CGFloat] = [:]
     @State private var dragAxis: Int = 0 // 0=libre, 1=horizontal, 2=vertical
     @State private var draggedID: String? = nil
-    @State private var isOpeningApp: Bool = false
 
     private var switcherApps: [XOSAppItem] {
         let lookup = Dictionary(uniqueKeysWithValues: xBaseApps.map { ($0.id, $0) })
@@ -80,12 +79,7 @@ struct PanoramaView: View {
                             .offset(x: rel * step, y: vy)
                             .zIndex(draggedID == app.id ? 20 : (isCentered ? 10 : Double(5 - min(4, Int(absRel)))))
                             .onTapGesture {
-                                guard !isOpeningApp else { return }
                                 if isCentered {
-                                    isOpeningApp = true
-                                    dragAxis = 0
-                                    draggedID = nil
-                                    verticalOffsets.removeAll()
                                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                                     withAnimation(.interactiveSpring(response: 0.32, dampingFraction: 0.88)) {
                                         s.openApp(app.id)
@@ -99,7 +93,6 @@ struct PanoramaView: View {
                             .gesture(
                                 DragGesture(minimumDistance: 6, coordinateSpace: .global)
                                     .onChanged { v in
-                                        guard !isOpeningApp else { return }
                                         if dragAxis == 0 {
                                             draggedID = app.id
                                             if abs(v.translation.height) > abs(v.translation.width) * 1.05 {
@@ -118,7 +111,6 @@ struct PanoramaView: View {
                                         }
                                     }
                                     .onEnded { v in
-                                        guard !isOpeningApp else { return }
                                         let axis = dragAxis
                                         dragAxis = 0
                                         draggedID = nil
@@ -188,7 +180,6 @@ struct PanoramaView: View {
             verticalOffsets.removeAll()
             dragAxis = 0
             draggedID = nil
-            isOpeningApp = false
         }
     }
 }
@@ -296,7 +287,7 @@ struct XCornerTrigger: View {
     @State private var pauseWork: DispatchWorkItem?
     @State private var lockWork: DispatchWorkItem?
 
-    /// Déplacement visuel volontairement court et bloqué (max 9 pt) pour ne jamais quitter le coin
+    /// Déplacement visuel volontairement court et bloqué (max 9 pt) pour ne jamais quitter sa zone
     private var clampedCornerOffset: CGSize {
         let maxDist: CGFloat = 9
         let rawX = dragOffset.width * 0.14
@@ -311,83 +302,84 @@ struct XCornerTrigger: View {
 
     var body: some View {
         let offset = clampedCornerOffset
-        XCornerShape()
-            .stroke(
-                s.accentColor.opacity(pressed ? 1.0 : (s.showPano ? 0.95 : 0.85)),
-                style: StrokeStyle(lineWidth: pressed ? 4.4 : 3.6, lineCap: .round, lineJoin: .round)
-            )
-            .frame(width: 30, height: 30)
-            .shadow(color: s.accentColor.opacity(pressed ? 0.65 : 0.25), radius: pressed ? 8 : 3)
-            .offset(x: offset.width, y: offset.height)
-            .scaleEffect(pressed ? 0.93 : 1.0)
-            .frame(width: 56, height: 56, alignment: .bottomTrailing)
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { value in
-                        guard isInteractive else { return }
-                        if !pressed {
-                            pressed = true
-                            lockTriggered = false
-                            scheduleAutoLock()
-                        }
-                        dragOffset = value.translation
-                        if s.isUnlocked && s.openAppID != nil && !s.showPano {
-                            s.gestureTracker.cornerDrag = value.translation
-                        }
-
-                        let dx = value.translation.width
-                        let dy = value.translation.height
-                        if hypot(dx, dy) > 10 {
-                            cancelLock()
-                        }
-
-                        // Geste iOS : glisser vers le haut et faire une courte pause -> Panorama
-                        if s.isUnlocked && dy < -36 && abs(dy) > abs(dx) * 1.1 {
-                            if pauseWork == nil && !pauseTriggered && !lockTriggered {
-                                let work = DispatchWorkItem {
-                                    pauseTriggered = true
-                                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                                    withAnimation(.interactiveSpring(response: 0.34, dampingFraction: 0.86)) {
-                                        s.openPano()
-                                    }
-                                }
-                                pauseWork = work
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.26, execute: work)
-                            }
-                        } else {
-                            cancelPause()
-                        }
-                    }
-                    .onEnded { value in
-                        guard isInteractive else { return }
-                        let dx = value.translation.width
-                        let dy = value.translation.height
-                        let predX = value.predictedEndTranslation.width
-                        let predY = value.predictedEndTranslation.height
-                        let alreadyOpenedSwitcher = pauseTriggered
-                        let alreadyLocked = lockTriggered
-                        cancelPause()
-                        cancelLock()
-                        pauseTriggered = false
+        let color = s.navBarColor
+        XOSNavBarGraphic(
+            style: s.navBarStyle,
+            notchShape: s.navNotchShape,
+            color: color,
+            pressed: pressed
+        )
+        .shadow(color: color.opacity(pressed ? 0.55 : 0.18), radius: pressed ? 9 : 4, y: 0)
+        .offset(x: offset.width, y: offset.height)
+        .scaleEffect(pressed ? 1.07 : 1.0)
+        .frame(width: 196, height: 42, alignment: .center)
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { value in
+                    guard isInteractive else { return }
+                    if !pressed {
+                        pressed = true
                         lockTriggered = false
-                        pressed = false
-                        dragOffset = .zero
-                        withAnimation(.interactiveSpring(response: 0.28, dampingFraction: 0.86)) {
-                            s.gestureTracker.cornerDrag = .zero
-                        }
-
-                        if alreadyOpenedSwitcher || alreadyLocked { return }
-                        handleRelease(dx: dx, dy: dy, predX: predX, predY: predY)
+                        scheduleAutoLock()
                     }
-            )
-            .onDisappear {
-                cancelPause()
-                cancelLock()
-                s.gestureTracker.cornerDrag = .zero
-            }
-            .animation(.interactiveSpring(response: 0.24, dampingFraction: 0.78), value: pressed)
-            .animation(.interactiveSpring(response: 0.22, dampingFraction: 0.84), value: dragOffset)
+                    dragOffset = value.translation
+                    if s.isUnlocked && s.openAppID != nil && !s.showPano {
+                        s.gestureTracker.cornerDrag = value.translation
+                    }
+
+                    let dx = value.translation.width
+                    let dy = value.translation.height
+                    if hypot(dx, dy) > 10 {
+                        cancelLock()
+                    }
+
+                    // Geste iOS : glisser vers le haut et faire une courte pause -> Panorama
+                    if s.isUnlocked && dy < -36 && abs(dy) > abs(dx) * 1.1 {
+                        if pauseWork == nil && !pauseTriggered && !lockTriggered {
+                            let work = DispatchWorkItem {
+                                pauseTriggered = true
+                                XOSHaptics.medium()
+                                withAnimation(.interactiveSpring(response: 0.34, dampingFraction: 0.86)) {
+                                    s.openPano()
+                                }
+                            }
+                            pauseWork = work
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.26, execute: work)
+                        }
+                    } else {
+                        cancelPause()
+                    }
+                }
+                .onEnded { value in
+                    guard isInteractive else { return }
+                    let dx = value.translation.width
+                    let dy = value.translation.height
+                    let predX = value.predictedEndTranslation.width
+                    let predY = value.predictedEndTranslation.height
+                    let alreadyOpenedSwitcher = pauseTriggered
+                    let alreadyLocked = lockTriggered
+                    cancelPause()
+                    cancelLock()
+                    pauseTriggered = false
+                    lockTriggered = false
+                    pressed = false
+                    dragOffset = .zero
+                    withAnimation(.interactiveSpring(response: 0.28, dampingFraction: 0.86)) {
+                        s.gestureTracker.cornerDrag = .zero
+                    }
+
+                    if alreadyOpenedSwitcher || alreadyLocked { return }
+                    handleRelease(dx: dx, dy: dy, predX: predX, predY: predY)
+                }
+        )
+        .onDisappear {
+            cancelPause()
+            cancelLock()
+            s.gestureTracker.cornerDrag = .zero
+        }
+        .animation(.interactiveSpring(response: 0.22, dampingFraction: 0.78), value: pressed)
+        .animation(.interactiveSpring(response: 0.20, dampingFraction: 0.84), value: dragOffset)
     }
 
     private func scheduleAutoLock() {
@@ -407,24 +399,19 @@ struct XCornerTrigger: View {
     }
 
     private func handleRelease(dx: CGFloat, dy: CGFloat, predX: CGFloat, predY: CGFloat) {
-        // Écran verrouillé : glisser vers le haut pour déverrouiller
         if !s.isUnlocked {
             if (dy < -28 || predY < -120) && abs(dy) >= abs(dx) * 0.9 {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                XOSHaptics.light()
                 s.requestUnlock()
             }
             return
         }
 
-        // Glisser rapide vers le haut : retour à l'Accueil (façon iOS)
-        // Ignoré juste après l'ouverture d'une app : le geste qui l'a ouverte ne doit pas la fermer
-        let justOpened = Date().timeIntervalSince(s.lastAppOpenedAt) < 0.5
-        if !justOpened && (dy < -36 || (dy < -16 && predY < -140)) && abs(dy) >= abs(dx) * 1.1 {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        if (dy < -36 || (dy < -16 && predY < -140)) && abs(dy) >= abs(dx) * 1.1 {
+            XOSHaptics.light()
             withAnimation(.interactiveSpring(response: 0.32, dampingFraction: 0.86)) {
                 s.goHome()
             }
-        // Glisser gauche/droite : basculer entre les apps récentes (façon iOS)
         } else if (abs(dx) > 36 || (abs(dx) > 16 && abs(predX) > 140)) && abs(dx) >= abs(dy) * 1.15 {
             guard !s.recentApps.isEmpty else { return }
             let currentIdx = s.openAppID.flatMap { s.recentApps.firstIndex(of: $0) }
@@ -438,7 +425,7 @@ struct XCornerTrigger: View {
             } else {
                 nextIdx = 0
             }
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            XOSHaptics.light()
             withAnimation(.interactiveSpring(response: 0.32, dampingFraction: 0.86)) {
                 s.openApp(s.recentApps[nextIdx])
             }
@@ -456,16 +443,88 @@ struct XCornerTrigger: View {
     }
 }
 
-private struct XCornerShape: Shape {
+/// Rendu visuel réutilisable (barre réelle + aperçu dans Réglages)
+struct XOSNavBarGraphic: View {
+    let style: XOSNavBarStyle
+    let notchShape: XOSNavNotchShape
+    let color: Color
+    var pressed: Bool = false
+
+    var body: some View {
+        let h: CGFloat = pressed ? 6.0 : 4.8
+        let alpha = pressed ? 1.0 : 0.88
+
+        switch style {
+        case .notched:
+            HStack(spacing: 8) {
+                Capsule()
+                    .fill(color.opacity(alpha))
+                    .frame(width: 54, height: h)
+                notchCenterView(color: color.opacity(pressed ? 1.0 : 0.95), h: h)
+                Capsule()
+                    .fill(color.opacity(alpha))
+                    .frame(width: 54, height: h)
+            }
+        case .segmented:
+            HStack(spacing: 9) {
+                Capsule()
+                    .fill(color.opacity(alpha * 0.92))
+                    .frame(width: 30, height: h)
+                Capsule()
+                    .fill(color.opacity(alpha))
+                    .frame(width: 56, height: h)
+                Capsule()
+                    .fill(color.opacity(alpha * 0.92))
+                    .frame(width: 30, height: h)
+            }
+        case .arc:
+            XOSNavArcShape()
+                .stroke(
+                    color.opacity(alpha),
+                    style: StrokeStyle(lineWidth: h, lineCap: .round, lineJoin: .round)
+                )
+                .frame(width: 112, height: 14)
+        }
+    }
+
+    @ViewBuilder
+    private func notchCenterView(color: Color, h: CGFloat) -> some View {
+        switch notchShape {
+        case .dot:
+            Circle()
+                .fill(color)
+                .frame(width: h + 2.4, height: h + 2.4)
+        case .square:
+            RoundedRectangle(cornerRadius: 1.8, style: .continuous)
+                .fill(color)
+                .frame(width: h + 2.2, height: h + 2.2)
+        case .diamond:
+            RoundedRectangle(cornerRadius: 1.4, style: .continuous)
+                .fill(color)
+                .frame(width: h + 2.0, height: h + 2.0)
+                .rotationEffect(.degrees(45))
+        case .pill:
+            Capsule()
+                .fill(color)
+                .frame(width: 18, height: h)
+        case .star:
+            Image(systemName: "sparkle")
+                .font(.system(size: h + 5.5, weight: .bold))
+                .foregroundStyle(color)
+        }
+    }
+}
+
+private struct XOSNavArcShape: Shape {
     func path(in rect: CGRect) -> Path {
         var p = Path()
         let w = rect.width
         let h = rect.height
-        let r: CGFloat = 6
-        p.move(to: CGPoint(x: 0, y: h))
-        p.addLine(to: CGPoint(x: w - r, y: h))
-        p.addQuadCurve(to: CGPoint(x: w, y: h - r), control: CGPoint(x: w, y: h))
-        p.addLine(to: CGPoint(x: w, y: 0))
+        p.move(to: CGPoint(x: 4, y: 3))
+        p.addQuadCurve(
+            to: CGPoint(x: w - 4, y: 3),
+            control: CGPoint(x: w / 2, y: h + 4)
+        )
         return p
     }
 }
