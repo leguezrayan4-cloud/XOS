@@ -376,7 +376,7 @@ struct ControlCenterView: View {
         case .torch: return s.torchOn
         case .darkMode: return s.isDark
         case .focus: return s.focusOn
-        case .rotation: return s.rotationLock
+        case .rotation: return s.rotationLocked
         }
     }
 
@@ -401,11 +401,11 @@ struct ControlCenterView: View {
         case .torch:
             s.torchOn.toggle()
         case .darkMode:
-            s.setDark(!s.isDark)
+            s.setDarkMode(!s.isDark)
         case .focus:
             s.focusOn.toggle()
         case .rotation:
-            s.rotationLock.toggle()
+            s.rotationLocked.toggle()
         }
     }
 
@@ -418,7 +418,7 @@ struct ControlCenterView: View {
         case .torch: return s.torchOn ? "flashlight.on.fill" : "flashlight.off.fill"
         case .darkMode: return s.isDark ? "moon.fill" : "sun.max.fill"
         case .focus: return "moon.stars.fill"
-        case .rotation: return s.rotationLock ? "lock.rotation" : "lock.rotation.open"
+        case .rotation: return s.rotationLocked ? "lock.rotation" : "lock.rotation.open"
         }
     }
 
