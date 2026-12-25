@@ -4,10 +4,20 @@ import PhotosUI
 /// Étape 4 de XOS : Application Réglages
 /// Grandes cartes de réglages avec aperçu en direct en haut.
 /// Aucune option de réinitialisation du démarrage.
+private enum XOSSettingsPage: String, Identifiable {
+    case wifi, display, home, lock, notifications, general
+    var id: String { rawValue }
+}
+
 struct SettingsView: View {
     @EnvironmentObject var s: XOSState
 
+    @State private var activePage: XOSSettingsPage? = nil
     @State private var showLockEditor = false
+    @State private var showProfileEditor = false
+    @State private var draftProfileName = ""
+    @State private var draftProfileSubtitle = ""
+    @State private var pickedAvatarItem: PhotosPickerItem? = nil
     @State private var pendingLockType: XOSLockType = .pin4
     @State private var firstSecret: String? = nil
     @State private var passwordInput = ""
@@ -15,102 +25,86 @@ struct SettingsView: View {
     @State private var searchText = ""
     @State private var wallpaperTarget: XOSWallpaperTarget = .both
     @State private var pickedWallpaperItem: PhotosPickerItem? = nil
+    @State private var pendingWiFiNetwork: String? = nil
+    @State private var wifiPasswordDraft: String = ""
+    @State private var showWiFiPasswordAlert: Bool = false
 
     var body: some View {
         ZStack {
             VStack(spacing: 0) {
-                // En-tête
                 HStack {
-                    Color.clear.frame(width: 34, height: 1)
-
-                    Spacer()
-
-                    Text(s.t("Réglages", "Settings"))
-                        .font(.headline.weight(.semibold))
-
-                    Spacer()
-
-                    Color.clear.frame(width: 64, height: 20)
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 14)
-                .padding(.bottom, 12)
-
-                // Barre de recherche en haut des Réglages
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.subheadline)
-                        .opacity(0.55)
-                    TextField(s.t("Rechercher un réglage…", "Search settings…"), text: $searchText)
-                        .font(.subheadline)
-                    if !searchText.isEmpty {
-                        Button { searchText = "" } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .opacity(0.45)
+                    if activePage != nil {
+                        Button {
+                            withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
+                                activePage = nil
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "chevron.left")
+                                    .font(.subheadline.weight(.semibold))
+                                Text(s.t("Réglages", "Settings"))
+                                    .font(.subheadline.weight(.medium))
+                            }
+                            .foregroundStyle(s.accentColor)
                         }
                         .buttonStyle(.plain)
+                        Spacer()
+                        Text(pageTitle(for: activePage))
+                            .font(.headline.weight(.semibold))
+                        Spacer()
+                        Color.clear.frame(width: 72, height: 1)
+                    } else {
+                        Text(s.t("Réglages", "Settings"))
+                            .font(.system(size: 32, weight: .bold, design: .rounded))
+                        Spacer()
                     }
                 }
-                .padding(.horizontal, 14)
-                .frame(height: 42)
-                .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 16, sharp: 4, glowIntensity: 0.6)
                 .padding(.horizontal, 18)
-                .padding(.bottom, 12)
+                .padding(.top, 6)
+                .padding(.bottom, 10)
 
                 ScrollView {
                     VStack(spacing: 16) {
-                        if matchesSearch(s.t("Aperçu en direct", "Live preview")) {
-                            livePreviewCard
-                        }
-
-                        // Groupe : Personnalisation
-                        if matchesAny(["Apparence", "Appearance", "Couleur", "Accent", "Sombre", "Clair", "Fond", "Wallpaper", "Dégradé", "Photo", "Flou", "Accueil", "Home", "Icône", "Widget", "Grille"]) {
-                            sectionHeader(s.t("Personnalisation", "Personalization"))
-                        }
-                        if matchesAny(["Apparence", "Appearance", "Couleur", "Accent", "Sombre", "Clair", "Dark", "Light"]) {
-                            appearanceCard
-                        }
-                        if matchesAny(["Fond", "Wallpaper", "Dégradé", "Gradient", "Photo", "Flou", "Blur", "Assombrissement", "Dim"]) {
-                            wallpaperCard
-                        }
-                        if matchesAny(["Accueil", "Home", "Icône", "Icon", "Grille", "Grid", "Colonnes", "Lignes"]) {
-                            homeScreenCard
-                        }
-                        if matchesAny(["Widget", "Heure", "Batterie", "Minuteur", "Taille", "Size"]) {
-                            widgetsCard
-                        }
-                        if matchesAny(["Barre", "Bar", "Navigation", "Encoche", "Notch", "Arc", "Segment", "Couleur", "iOS", "Adaptation"]) {
-                            navBarCard
-                        }
-
-                        // Groupe : Sécurité
-                        if matchesAny(["Verrouillage", "Lock", "Code", "Passcode", "Mot de passe", "Password", "Raccourci", "Confidentialité"]) {
-                            sectionHeader(s.t("Sécurité", "Security"))
-                            lockScreenCard
-                        }
-
-                        // Groupe : Général
-                        if matchesAny(["Notifications", "Bannière", "Badge", "Vibration", "Langue", "Language", "Français", "English"]) {
-                            sectionHeader(s.t("Général", "General"))
-                        }
-                        if matchesAny(["Notifications", "Bannière", "Banner", "Badge", "Vibration", "Haptic", "Masquer"]) {
-                            notificationsCard
-                        }
-                        if matchesAny(["Langue", "Language", "Français", "English"]) {
-                            languageCard
-                        }
-
-                        // Groupe : Système (X-Panorama conservé intact)
-                        if matchesAny(["X-Panorama", "Panorama", "Système", "System", "Orientation", "Inertie", "Fondu", "Apparition"]) {
-                            sectionHeader(s.t("Système", "System"))
-                            panoramaCard
+                        if let page = activePage {
+                            subPageContent(page)
+                        } else if !searchText.trimmingCharacters(in: .whitespaces).isEmpty {
+                            searchResultsContent
+                        } else {
+                            mainHubContent
                         }
                     }
                     .padding(.horizontal, 18)
-                    .padding(.bottom, 36)
+                    .padding(.top, 4)
+                    .padding(.bottom, 82)
                 }
                 .scrollIndicators(.hidden)
-            .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity)
+            }
+
+            if activePage == nil {
+                VStack {
+                    Spacer()
+                    HStack(spacing: 10) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(s.accentColor.opacity(0.9))
+                        TextField(s.t("Rechercher", "Search"), text: $searchText)
+                            .font(.subheadline)
+                        if !searchText.isEmpty {
+                            Button { searchText = "" } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .frame(height: 46)
+                    .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 22, sharp: 6, glowIntensity: 0.9)
+                    .padding(.leading, 18)
+                    .padding(.trailing, 58)
+                    .padding(.bottom, 14)
+                }
             }
 
             if showLockEditor {
@@ -119,7 +113,520 @@ struct SettingsView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .animation(.spring(response: 0.34, dampingFraction: 0.88), value: activePage)
         .animation(.spring(response: 0.36, dampingFraction: 0.88), value: showLockEditor)
+        .sheet(isPresented: $showProfileEditor) {
+            profileEditorSheet
+                .environmentObject(s)
+                .preferredColorScheme(s.isDark ? .dark : .light)
+                .environment(\.colorScheme, s.isDark ? .dark : .light)
+        }
+        .alert(pendingWiFiNetwork ?? "Wi-Fi", isPresented: $showWiFiPasswordAlert) {
+            SecureField(s.t("Mot de passe (simulé)", "Password (simulated)"), text: $wifiPasswordDraft)
+            Button(s.t("Annuler", "Cancel"), role: .cancel) {
+                wifiPasswordDraft = ""
+                pendingWiFiNetwork = nil
+            }
+            Button(s.t("Se connecter", "Join")) {
+                if let net = pendingWiFiNetwork {
+                    s.connectWiFi(net)
+                }
+                wifiPasswordDraft = ""
+                pendingWiFiNetwork = nil
+            }
+        } message: {
+            Text(s.t("Saisis n’importe quel mot de passe pour simuler la connexion à ce réseau.", "Enter any password to simulate joining this network."))
+        }
+    }
+
+    private var mainHubContent: some View {
+        VStack(spacing: 16) {
+            Button {
+                draftProfileName = s.profileName
+                draftProfileSubtitle = s.profileSubtitle
+                showProfileEditor = true
+            } label: {
+                HStack(spacing: 14) {
+                    profileAvatarView(size: 56)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(s.profileName)
+                            .font(.headline.weight(.semibold))
+                            .foregroundStyle(s.isDark ? .white : .black)
+                            .lineLimit(1)
+                        Text(s.profileSubtitle)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(14)
+                .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 24, sharp: 6, glowIntensity: 0.8)
+            }
+            .buttonStyle(.plain)
+
+            VStack(spacing: 0) {
+                toggleRow(icon: "airplane", title: s.t("Mode Avion", "Airplane Mode"), isOn: $s.airplaneOn)
+                rowDivider
+                navRow(
+                    icon: "wifi",
+                    title: "Wi-Fi",
+                    status: s.airplaneOn ? s.t("Désactivé", "Off") : (s.wifiOn ? (s.connectedWiFiNetwork ?? s.t("Non connecté", "Not connected")) : s.t("Non", "Off")),
+                    page: .wifi
+                )
+                rowDivider
+                toggleRow(icon: "dot.radiowaves.left.and.right", title: "Bluetooth", status: s.btOn ? s.t("Activé", "On") : s.t("Non connecté", "Off"), isOn: $s.btOn)
+                rowDivider
+                toggleRow(icon: "antenna.radiowaves.left.and.right", title: s.t("Données cellulaires", "Cellular"), status: s.fiveGOn ? "5G" : s.t("Non", "Off"), isOn: $s.fiveGOn)
+                rowDivider
+                toggleRow(icon: "personalhotspot", title: s.t("Partage de connexion", "Personal Hotspot"), status: s.hotspotOn ? s.t("Actif", "On") : s.t("Non", "Off"), isOn: Binding(get: { s.hotspotOn }, set: { s.setHotspot($0) }))
+                rowDivider
+                infoRow(icon: "battery.100", title: s.t("Batterie", "Battery"), value: "\(batteryLevelText())%")
+                rowDivider
+                toggleRow(icon: "network.badge.shield.half.filled", title: "VPN", isOn: Binding(get: { s.vpnOn }, set: { s.setVPN($0) }))
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 4)
+            .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 24, sharp: 6, glowIntensity: 0.72)
+
+            VStack(spacing: 0) {
+                navRow(icon: "gearshape.fill", title: s.t("Général", "General"), page: .general)
+                rowDivider
+                navRow(icon: "sun.max.fill", title: s.t("Affichage et fond d’écran", "Display & Wallpaper"), page: .display)
+                rowDivider
+                navRow(icon: "square.grid.2x2.fill", title: s.t("Écran d’accueil et widgets", "Home Screen & Widgets"), page: .home)
+                rowDivider
+                navRow(icon: "faceid", title: s.t("Écran verrouillé et Face ID", "Lock Screen & Face ID"), page: .lock)
+                rowDivider
+                navRow(icon: "bell.badge.fill", title: s.t("Notifications", "Notifications"), page: .notifications)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 4)
+            .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 24, sharp: 6, glowIntensity: 0.72)
+        }
+    }
+
+    @ViewBuilder
+    private func subPageContent(_ page: XOSSettingsPage) -> some View {
+        switch page {
+        case .wifi:
+            wifiSubPage
+        case .display:
+            livePreviewCard
+            appearanceCard
+            wallpaperCard
+        case .home:
+            homeScreenCard
+            widgetsCard
+            navBarCard
+        case .lock:
+            lockScreenCard
+        case .notifications:
+            notificationsCard
+        case .general:
+            languageCard
+            settingsCard(title: s.t("À propos de XOS", "About XOS"), icon: "info.circle.fill") {
+                VStack(spacing: 8) {
+                    HStack {
+                        Text(s.t("Système", "System")).foregroundStyle(.secondary)
+                        Spacer()
+                        Text("XOS 0.3").fontWeight(.semibold)
+                    }
+                    HStack {
+                        Text(s.t("Apps dans le dock", "Dock apps")).foregroundStyle(.secondary)
+                        Spacer()
+                        Text("\(s.dockAppIDs.count) / 4").fontWeight(.semibold)
+                    }
+                    Button {
+                        s.setDockAppIDs(["browser", "camera", "photos", "settings"])
+                    } label: {
+                        Text(s.t("Réinitialiser le dock par défaut", "Reset default dock"))
+                            .font(.caption.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 36)
+                    }
+                    .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: s.accentColor, corner: 12, sharp: 4))
+                    .padding(.top, 4)
+                }
+            }
+        }
+    }
+
+    private var searchResultsContent: some View {
+        VStack(spacing: 14) {
+            if matchesAny(["Profil", "Profile", "Compte", "Account", "Nom", "Photo", s.profileName]) {
+                Button {
+                    draftProfileName = s.profileName
+                    draftProfileSubtitle = s.profileSubtitle
+                    showProfileEditor = true
+                } label: {
+                    HStack(spacing: 14) {
+                        profileAvatarView(size: 48)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(s.profileName).font(.headline.weight(.semibold)).foregroundStyle(s.isDark ? .white : .black)
+                            Text(s.profileSubtitle).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    }
+                    .padding(12)
+                    .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 22, sharp: 6, glowIntensity: 0.78)
+                }
+                .buttonStyle(.plain)
+            }
+            if matchesAny(["Avion", "Airplane", "Wi-Fi", "Wifi", "Bluetooth", "Cellulaire", "Cellular", "5G", "Partage", "Hotspot", "Batterie", "Battery", "VPN", "Réseau", "Network"]) {
+                VStack(spacing: 0) {
+                    if matchesAny(["Avion", "Airplane", "Réseau", "Network"]) {
+                        toggleRow(icon: "airplane", title: s.t("Mode Avion", "Airplane Mode"), isOn: $s.airplaneOn)
+                    }
+                    if matchesAny(["Wi-Fi", "Wifi", "Réseau", "Network"]) {
+                        toggleRow(icon: "wifi", title: "Wi-Fi", status: s.wifiOn ? s.t("Activé", "On") : s.t("Non connecté", "Off"), isOn: $s.wifiOn)
+                    }
+                    if matchesAny(["Bluetooth", "Réseau", "Network"]) {
+                        toggleRow(icon: "dot.radiowaves.left.and.right", title: "Bluetooth", status: s.btOn ? s.t("Activé", "On") : s.t("Non connecté", "Off"), isOn: $s.btOn)
+                    }
+                    if matchesAny(["Cellulaire", "Cellular", "5G", "Réseau", "Network"]) {
+                        toggleRow(icon: "antenna.radiowaves.left.and.right", title: s.t("Données cellulaires", "Cellular"), status: s.fiveGOn ? "5G" : s.t("Non", "Off"), isOn: $s.fiveGOn)
+                    }
+                    if matchesAny(["Partage", "Hotspot", "Réseau", "Network"]) {
+                        toggleRow(icon: "personalhotspot", title: s.t("Partage de connexion", "Personal Hotspot"), status: s.hotspotOn ? s.t("Actif", "On") : s.t("Non", "Off"), isOn: Binding(get: { s.hotspotOn }, set: { s.setHotspot($0) }))
+                    }
+                    if matchesAny(["Batterie", "Battery"]) {
+                        infoRow(icon: "battery.100", title: s.t("Batterie", "Battery"), value: "\(batteryLevelText())%")
+                    }
+                    if matchesAny(["VPN", "Réseau", "Network"]) {
+                        toggleRow(icon: "network.badge.shield.half.filled", title: "VPN", isOn: Binding(get: { s.vpnOn }, set: { s.setVPN($0) }))
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 4)
+                .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 22, sharp: 6, glowIntensity: 0.72)
+            }
+            if matchesAny(["Apparence", "Appearance", "Couleur", "Accent", "Sombre", "Clair", "Dark", "Light"]) { appearanceCard }
+            if matchesAny(["Fond", "Wallpaper", "Dégradé", "Photo", "Flou"]) { wallpaperCard }
+            if matchesAny(["Accueil", "Home", "Icône", "Grille", "Dock"]) { homeScreenCard }
+            if matchesAny(["Widget", "Heure", "Batterie", "Minuteur"]) { widgetsCard }
+            if matchesAny(["Barre", "Bar", "Navigation", "Encoche", "Notch", "Arc", "Segment", "Couleur", "iOS", "Adaptation"]) { navBarCard }
+            if matchesAny(["Verrouillage", "Lock", "Code", "Face ID", "Raccourci"]) { lockScreenCard }
+            if matchesAny(["Notifications", "Bannière", "Badge", "Vibration", "Masquer"]) { notificationsCard }
+            if matchesAny(["Langue", "Language", "Français", "English"]) { languageCard }
+        }
+    }
+
+    private var profileEditorSheet: some View {
+        NavigationStack {
+            Form {
+                Section(s.t("Photo de profil", "Profile photo")) {
+                    HStack(spacing: 14) {
+                        profileAvatarView(size: 62)
+                        VStack(alignment: .leading, spacing: 6) {
+                            PhotosPicker(selection: $pickedAvatarItem, matching: .images) {
+                                Text(s.t("Choisir une photo", "Choose photo"))
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(s.accentColor)
+                            }
+                            .onChange(of: pickedAvatarItem) { newItem in
+                                guard let newItem else { return }
+                                Task {
+                                    if let data = try? await newItem.loadTransferable(type: Data.self) {
+                                        await MainActor.run {
+                                            s.setProfileAvatar(data)
+                                            pickedAvatarItem = nil
+                                        }
+                                    }
+                                }
+                            }
+                            if s.profileAvatarData != nil {
+                                Button(s.t("Retirer la photo", "Remove photo"), role: .destructive) {
+                                    s.setProfileAvatar(nil)
+                                }
+                                .font(.caption)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+                Section(s.t("Identité", "Identity")) {
+                    TextField(s.t("Nom", "Name"), text: $draftProfileName)
+                    TextField(s.t("Sous-titre", "Subtitle"), text: $draftProfileSubtitle)
+                }
+            }
+            .navigationTitle(s.t("Profil XOS", "XOS Profile"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(s.t("Annuler", "Cancel")) { showProfileEditor = false }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(s.t("Enregistrer", "Save")) {
+                        s.setProfile(name: draftProfileName, subtitle: draftProfileSubtitle)
+                        showProfileEditor = false
+                    }
+                    .fontWeight(.semibold)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func profileAvatarView(size: CGFloat) -> some View {
+        if let data = s.profileAvatarData, let ui = UIImage(data: data) {
+            Image(uiImage: ui)
+                .resizable()
+                .scaledToFill()
+                .frame(width: size, height: size)
+                .clipShape(Circle())
+                .overlay(Circle().stroke(s.accentColor.opacity(0.6), lineWidth: 1.5))
+        } else {
+            let initials = s.profileName
+                .split(separator: " ")
+                .prefix(2)
+                .compactMap { $0.first }
+                .map(String.init)
+                .joined()
+                .uppercased()
+            ZStack {
+                Circle().fill(s.accentColor.opacity(0.24)).frame(width: size, height: size)
+                Text(initials.isEmpty ? "X" : initials)
+                    .font(.system(size: size * 0.36, weight: .bold, design: .rounded))
+                    .foregroundStyle(s.accentColor)
+            }
+            .overlay(Circle().stroke(s.accentColor.opacity(0.5), lineWidth: 1.2))
+        }
+    }
+
+    private func iconBadge(_ systemName: String) -> some View {
+        Image(systemName: systemName)
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: 28, height: 28)
+            .background(s.accentColor.opacity(0.88), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+
+    private var rowDivider: some View {
+        Divider().padding(.leading, 42).opacity(0.35)
+    }
+
+    private func toggleRow(icon: String, title: String, status: String? = nil, isOn: Binding<Bool>) -> some View {
+        HStack(spacing: 12) {
+            iconBadge(icon)
+            Text(title).font(.subheadline.weight(.medium))
+            Spacer()
+            if let status {
+                Text(status).font(.caption).foregroundStyle(.secondary)
+            }
+            Toggle("", isOn: isOn).labelsHidden().tint(s.accentColor)
+        }
+        .frame(minHeight: 46)
+    }
+
+    private func infoRow(icon: String, title: String, value: String) -> some View {
+        HStack(spacing: 12) {
+            iconBadge(icon)
+            Text(title).font(.subheadline.weight(.medium))
+            Spacer()
+            Text(value).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+        }
+        .frame(minHeight: 46)
+    }
+
+    private func navRow(icon: String, title: String, status: String? = nil, page: XOSSettingsPage) -> some View {
+        Button { activePage = page } label: {
+            HStack(spacing: 12) {
+                iconBadge(icon)
+                Text(title).font(.subheadline.weight(.medium)).foregroundStyle(s.isDark ? .white : .black)
+                Spacer()
+                if let status {
+                    Text(status)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            }
+            .frame(minHeight: 46)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func pageTitle(for page: XOSSettingsPage?) -> String {
+        switch page {
+        case .wifi: return "Wi-Fi"
+        case .display: return s.t("Affichage", "Display")
+        case .home: return s.t("Accueil", "Home")
+        case .lock: return s.t("Verrouillage", "Lock Screen")
+        case .notifications: return s.t("Notifications", "Notifications")
+        case .general: return s.t("Général", "General")
+        case .none: return s.t("Réglages", "Settings")
+        }
+    }
+
+    private func batteryLevelText() -> Int {
+        UIDevice.current.isBatteryMonitoringEnabled = true
+        let raw = UIDevice.current.batteryLevel
+        return raw < 0 ? 100 : max(0, min(100, Int((raw * 100).rounded())))
+    }
+
+
+    // MARK: - Sous-page Wi-Fi (inspirée de l'image 2, simulation réseau XOS)
+    private var wifiSubPage: some View {
+        let simulatedOther: [(name: String, locked: Bool)] = [
+            ("XOS_Fiber_Pro", true),
+            ("Box_Studio_5G", true),
+            ("Café_XOS_Free", false)
+        ]
+        return VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 12) {
+                    Image(systemName: "wifi")
+                        .font(.system(size: 24, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 48, height: 48)
+                        .background(s.accentColor.opacity(0.92), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    Spacer()
+                }
+                Text("Wi-Fi")
+                    .font(.title2.weight(.bold))
+                Text(s.t(
+                    "Connecte-toi à un réseau simulé XOS. Si le Wi-Fi est déconnecté et les données cellulaires coupées, le Navigateur affichera « Aucune connexion ».",
+                    "Connect to a simulated XOS network. If Wi-Fi is disconnected and cellular is off, Browser will show No Connection."
+                ))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+                Divider().opacity(0.35)
+
+                HStack {
+                    Text("Wi-Fi").font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Toggle("", isOn: $s.wifiOn)
+                        .labelsHidden()
+                        .tint(s.accentColor)
+                        .onChange(of: s.wifiOn) { enabled in
+                            if !enabled { s.disconnectWiFi() }
+                        }
+                }
+
+                if s.wifiOn, let active = s.connectedWiFiNetwork {
+                    Divider().opacity(0.35)
+                    HStack(spacing: 10) {
+                        Image(systemName: "checkmark")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(s.accentColor)
+                        Text(active)
+                            .font(.subheadline.weight(.medium))
+                            .lineLimit(1)
+                        Spacer()
+                        Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.secondary)
+                        Image(systemName: "wifi").font(.caption).foregroundStyle(.secondary)
+                        Button {
+                            s.forgetWiFi(active)
+                        } label: {
+                            Image(systemName: "info.circle")
+                                .font(.subheadline)
+                                .foregroundStyle(s.accentColor)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .frame(minHeight: 34)
+                }
+            }
+            .padding(16)
+            .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 24, sharp: 6, glowIntensity: 0.78)
+
+            if s.wifiOn {
+                let known = s.knownWiFiNetworks.filter { $0 != s.connectedWiFiNetwork }
+                if !known.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(s.t("Réseaux connus", "Known Networks"))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.leading, 8)
+                        VStack(spacing: 0) {
+                            ForEach(Array(known.enumerated()), id: \.element) { i, net in
+                                if i > 0 { Divider().padding(.leading, 14).opacity(0.35) }
+                                Button {
+                                    s.connectWiFi(net)
+                                } label: {
+                                    HStack(spacing: 10) {
+                                        Text(net).font(.subheadline).foregroundStyle(s.isDark ? .white : .black)
+                                        Spacer()
+                                        Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.secondary)
+                                        Image(systemName: "wifi").font(.caption).foregroundStyle(.secondary)
+                                        Button {
+                                            s.forgetWiFi(net)
+                                        } label: {
+                                            Image(systemName: "info.circle").foregroundStyle(s.accentColor)
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, 14)
+                        .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 20, sharp: 5, glowIntensity: 0.65)
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(s.t("Autres réseaux", "Other Networks"))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.leading, 8)
+                    VStack(spacing: 0) {
+                        let others = simulatedOther.filter { $0.name != s.connectedWiFiNetwork && !s.knownWiFiNetworks.contains($0.name) }
+                        ForEach(Array(others.enumerated()), id: \.element.name) { i, item in
+                            if i > 0 { Divider().padding(.leading, 14).opacity(0.35) }
+                            Button {
+                                if item.locked {
+                                    pendingWiFiNetwork = item.name
+                                    wifiPasswordDraft = ""
+                                    showWiFiPasswordAlert = true
+                                } else {
+                                    s.connectWiFi(item.name)
+                                }
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Text(item.name).font(.subheadline).foregroundStyle(s.isDark ? .white : .black)
+                                    Spacer()
+                                    if item.locked {
+                                        Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.secondary)
+                                    }
+                                    Image(systemName: "wifi").font(.caption).foregroundStyle(.secondary)
+                                }
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        if s.connectedWiFiNetwork != nil {
+                            Divider().padding(.leading, 14).opacity(0.35)
+                            Button {
+                                s.disconnectWiFi()
+                            } label: {
+                                HStack {
+                                    Text(s.t("Se déconnecter du Wi-Fi actuel", "Disconnect current Wi-Fi"))
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundStyle(.red)
+                                    Spacer()
+                                }
+                                .frame(minHeight: 44)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 20, sharp: 5, glowIntensity: 0.65)
+                }
+            }
+        }
     }
 
     // MARK: - Aperçu en direct
@@ -514,115 +1021,109 @@ struct SettingsView: View {
     private var navBarCard: some View {
         settingsCard(title: s.t("Barre de navigation", "Navigation bar"), icon: "minus") {
             VStack(alignment: .leading, spacing: 14) {
-
-            // Aperçu en direct
-            HStack {
-                Spacer()
-                XOSNavBarGraphic(
-                    style: s.navBarStyle,
-                    notchShape: s.navNotchShape,
-                    color: s.navBarColor,
-                    pressed: false
+                HStack {
+                    Spacer()
+                    XOSNavBarGraphic(
+                        style: s.navBarStyle,
+                        notchShape: s.navNotchShape,
+                        color: s.navBarColor,
+                        pressed: false
+                    )
+                    Spacer()
+                }
+                .frame(height: 36)
+                .background(
+                    (s.isDark ? Color.black.opacity(0.28) : Color.white.opacity(0.55)),
+                    in: RoundedRectangle(cornerRadius: 14, style: .continuous)
                 )
-                Spacer()
-            }
-            .frame(height: 36)
-            .background(
-                (s.isDark ? Color.black.opacity(0.28) : Color.white.opacity(0.55)),
-                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-            )
 
-            // Style (Encoche / Segmentée / Arc)
-            HStack(spacing: 8) {
-                pillOption(title: s.t("Encoche", "Notched"), icon: nil, selected: s.navBarStyle == .notched) {
-                    XOSHaptics.select()
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
-                        s.setNavBarStyle(.notched)
+                HStack(spacing: 8) {
+                    pillOption(title: s.t("Encoche", "Notched"), icon: nil, selected: s.navBarStyle == .notched) {
+                        XOSHaptics.select()
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                            s.setNavBarStyle(.notched)
+                        }
+                    }
+                    pillOption(title: s.t("Segmentée", "Segmented"), icon: nil, selected: s.navBarStyle == .segmented) {
+                        XOSHaptics.select()
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                            s.setNavBarStyle(.segmented)
+                        }
+                    }
+                    pillOption(title: s.t("Arc", "Arc"), icon: nil, selected: s.navBarStyle == .arc) {
+                        XOSHaptics.select()
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                            s.setNavBarStyle(.arc)
+                        }
                     }
                 }
-                pillOption(title: s.t("Segmentée", "Segmented"), icon: nil, selected: s.navBarStyle == .segmented) {
-                    XOSHaptics.select()
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
-                        s.setNavBarStyle(.segmented)
-                    }
-                }
-                pillOption(title: s.t("Arc", "Arc"), icon: nil, selected: s.navBarStyle == .arc) {
-                    XOSHaptics.select()
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
-                        s.setNavBarStyle(.arc)
-                    }
-                }
-            }
 
-            // Forme centrale si style "Encoche"
-            if s.navBarStyle == .notched {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(s.t("Forme au centre", "Center shape"))
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(XOSNavNotchShape.allCases) { sh in
-                                let label: String = {
-                                    switch sh {
-                                    case .dot: return s.t("Point", "Dot")
-                                    case .square: return s.t("Carré", "Square")
-                                    case .diamond: return s.t("Losange", "Diamond")
-                                    case .pill: return s.t("Pilule", "Pill")
-                                    case .star: return s.t("Étoile", "Star")
-                                    }
-                                }()
-                                pillOption(title: label, icon: nil, selected: s.navNotchShape == sh) {
-                                    XOSHaptics.select()
-                                    withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
-                                        s.setNavNotchShape(sh)
+                if s.navBarStyle == .notched {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(s.t("Forme au centre", "Center shape"))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(XOSNavNotchShape.allCases) { sh in
+                                    let label: String = {
+                                        switch sh {
+                                        case .dot: return s.t("Point", "Dot")
+                                        case .square: return s.t("Carré", "Square")
+                                        case .diamond: return s.t("Losange", "Diamond")
+                                        case .pill: return s.t("Pilule", "Pill")
+                                        case .star: return s.t("Étoile", "Star")
+                                        }
+                                    }()
+                                    pillOption(title: label, icon: nil, selected: s.navNotchShape == sh) {
+                                        XOSHaptics.select()
+                                        withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                                            s.setNavNotchShape(sh)
+                                        }
                                     }
                                 }
                             }
                         }
                     }
                 }
-            }
 
-            // Couleur de la barre
-            HStack(spacing: 8) {
-                pillOption(title: s.t("Adaptatif", "Adaptive"), icon: nil, selected: s.navBarColorMode == .adaptive) {
-                    XOSHaptics.select()
-                    s.setNavBarColorMode(.adaptive)
+                HStack(spacing: 8) {
+                    pillOption(title: s.t("Adaptatif", "Adaptive"), icon: nil, selected: s.navBarColorMode == .adaptive) {
+                        XOSHaptics.select()
+                        s.setNavBarColorMode(.adaptive)
+                    }
+                    pillOption(title: s.t("Accent", "Accent"), icon: nil, selected: s.navBarColorMode == .accent) {
+                        XOSHaptics.select()
+                        s.setNavBarColorMode(.accent)
+                    }
+                    ColorPicker(
+                        s.t("Perso", "Custom"),
+                        selection: Binding(
+                            get: { Color(hex: s.navBarCustomHex) },
+                            set: { s.setNavBarCustomColor($0) }
+                        ),
+                        supportsOpacity: false
+                    )
+                    .labelsHidden()
+                    .frame(width: 38, height: 34)
+                    .overlay(
+                        Circle().stroke(s.navBarColorMode == .custom ? s.accentColor : Color.clear, lineWidth: 2)
+                    )
                 }
-                pillOption(title: s.t("Accent", "Accent"), icon: nil, selected: s.navBarColorMode == .accent) {
-                    XOSHaptics.select()
-                    s.setNavBarColorMode(.accent)
-                }
-                ColorPicker(
-                    s.t("Perso", "Custom"),
-                    selection: Binding(
-                        get: { Color(hex: s.navBarCustomHex) },
-                        set: { s.setNavBarCustomColor($0) }
-                    ),
-                    supportsOpacity: false
-                )
-                .labelsHidden()
-                .frame(width: 38, height: 34)
-                .overlay(
-                    Circle().stroke(s.navBarColorMode == .custom ? s.accentColor : Color.clear, lineWidth: 2)
-                )
-            }
 
-            // Toggle Adaptation d'XOS sous iOS
-            Toggle(isOn: Binding(
-                get: { s.adaptForIOS },
-                set: { s.setAdaptForIOS($0) }
-            )) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(s.t("Adaptation d’XOS sous iOS", "Adapt XOS for iOS"))
-                        .font(.subheadline.weight(.medium))
-                    Text(s.t("Remonte la barre pour éviter celle d’iOS", "Raises the bar above iOS Home indicator"))
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                Toggle(isOn: Binding(
+                    get: { s.adaptForIOS },
+                    set: { s.setAdaptForIOS($0) }
+                )) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(s.t("Adaptation d’XOS sous iOS", "Adapt XOS for iOS"))
+                            .font(.subheadline.weight(.medium))
+                        Text(s.t("Remonte la barre pour éviter celle d’iOS", "Raises the bar above iOS Home indicator"))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
                 }
-            }
-            .tint(s.accentColor)
+                .tint(s.accentColor)
             }
         }
     }
@@ -807,72 +1308,6 @@ struct SettingsView: View {
                     }
                 }
             }
-        }
-    }
-
-    // MARK: - X-Panorama
-    private var panoramaCard: some View {
-        settingsCard(title: s.t("X-Panorama", "X-Panorama"), icon: "circle.dotted.3.connected.to.circle") {
-            Text(s.t("Orientation de l’anneau", "Ring orientation"))
-                .font(.subheadline.weight(.medium))
-            HStack(spacing: 10) {
-                pillOption(title: s.t("Verticale", "Vertical"), icon: "rectangle.portrait", selected: s.panoramaOrientation == .vertical) {
-                    s.setPanoramaOrientation(.vertical)
-                }
-                pillOption(title: s.t("Horizontale", "Horizontal"), icon: "rectangle", selected: s.panoramaOrientation == .horizontal) {
-                    s.setPanoramaOrientation(.horizontal)
-                }
-            }
-
-            Text(s.t("Après le relâchement", "After release"))
-                .font(.subheadline.weight(.medium)).padding(.top, 4)
-            HStack(spacing: 10) {
-                pillOption(title: s.t("Arrêt immédiat", "Stop"), icon: "pause.fill", selected: s.panoramaReleaseMode == .immediate) {
-                    s.setPanoramaReleaseMode(.immediate)
-                }
-                pillOption(title: s.t("Inertie", "Inertia"), icon: "wind", selected: s.panoramaReleaseMode == .inertia) {
-                    s.setPanoramaReleaseMode(.inertia)
-                }
-            }
-
-            Divider().overlay(Color.primary.opacity(0.08)).padding(.vertical, 3)
-            Toggle(isOn: Binding(get: { s.panoramaRevealEnabled }, set: { s.setPanoramaRevealEnabled($0) })) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(s.t("Apparition progressive", "Progressive reveal")).font(.subheadline.weight(.semibold))
-                    Text(s.t("Les cartes apparaissent une par une sans bloquer la rotation.", "Cards appear one by one without blocking rotation.")).font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            .tint(s.accentColor)
-
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text(s.t("Durée du fondu", "Fade duration")).font(.subheadline)
-                    Spacer()
-                    Text(String(format: "%.2f s", s.panoramaFadeDuration)).font(.caption.monospacedDigit()).foregroundStyle(s.accentColor)
-                }
-                Slider(value: Binding(get: { s.panoramaFadeDuration }, set: { s.setPanoramaFadeDuration($0) }), in: 0.08...1.0, step: 0.04).tint(s.accentColor)
-            }
-            .disabled(!s.panoramaRevealEnabled)
-
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text(s.t("Intervalle entre les cartes", "Interval between cards")).font(.subheadline)
-                    Spacer()
-                    Text(String(format: "%.2f s", s.panoramaRevealInterval)).font(.caption.monospacedDigit()).foregroundStyle(s.accentColor)
-                }
-                Slider(value: Binding(get: { s.panoramaRevealInterval }, set: { s.setPanoramaRevealInterval($0) }), in: 0.1...1.5, step: 0.05).tint(s.accentColor)
-            }
-            .disabled(!s.panoramaRevealEnabled)
-
-            Text(s.t("Ordre d’apparition", "Reveal order")).font(.subheadline.weight(.medium))
-            VStack(spacing: 8) {
-                pillOption(title: s.t("Aléatoire", "Random"), icon: "shuffle", selected: s.panoramaRevealOrder == .random) { s.setPanoramaRevealOrder(.random) }
-                HStack(spacing: 10) {
-                    pillOption(title: s.t("Depuis le haut", "From top"), icon: "arrow.down.to.line", selected: s.panoramaRevealOrder == .top) { s.setPanoramaRevealOrder(.top) }
-                    pillOption(title: s.t("Depuis le bas", "From bottom"), icon: "arrow.up.to.line", selected: s.panoramaRevealOrder == .bottom) { s.setPanoramaRevealOrder(.bottom) }
-                }
-            }
-            .disabled(!s.panoramaRevealEnabled)
         }
     }
 

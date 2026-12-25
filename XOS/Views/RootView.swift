@@ -23,7 +23,8 @@ struct RootView: View {
                 if !s.setupDone || !s.isUnlocked || s.openAppID == nil {
                     XOSWallpaperBackground(isLockScreen: !s.isUnlocked)
                 } else {
-                    bgColor.ignoresSafeArea()
+                    XOSWallpaperBackground(isLockScreen: false)
+                        .blur(radius: 14)
                 }
 
                 if !s.setupDone {
@@ -31,14 +32,20 @@ struct RootView: View {
                         .transition(.opacity)
                 } else if !s.isUnlocked {
                     LockView()
-                        .transition(.opacity)
+                        .transition(
+                            .asymmetric(
+                                insertion: .opacity.combined(with: .scale(scale: 1.03)),
+                                removal: .move(edge: .top).combined(with: .scale(scale: 1.06)).combined(with: .opacity)
+                            )
+                        )
                 } else {
                     ZStack {
                         // Écran d'accueil (toujours prêt derrière les apps ouvertes)
                         HomeView()
-                            .padding(.top, 26)
+                            .padding(.top, 38)
                             .opacity(s.openAppID == nil ? 1 : 0.0)
                             .scaleEffect(s.openAppID == nil ? 1.0 : 0.90)
+                            .transition(.scale(scale: 0.80).combined(with: .opacity))
                             .allowsHitTesting(s.openAppID == nil && !s.showPano && !s.showCC && !s.showNC)
                             .zIndex(0)
 
@@ -78,9 +85,18 @@ struct RootView: View {
                                 closedOffset: targetOffset,
                                 closedCorner: closedCorner,
                                 activeCorner: activeCorner,
-                                bgColor: bgColor
+                                bgColor: bgColor,
+                                accentColor: s.accentColor
                             ) {
-                                appView(for: appID)
+                                XOSAppSnapshotHost(
+                                    appID: appID,
+                                    isDark: s.isDark,
+                                    bgColor: bgColor,
+                                    state: s
+                                ) {
+                                    appView(for: appID)
+                                }
+                                .ignoresSafeArea()
                             }
                             .allowsHitTesting(isActive && !s.showPano && !s.showCC && !s.showNC)
                             .zIndex(isActive ? 5 : 1)
@@ -161,7 +177,7 @@ struct RootView: View {
                     .zIndex(45)
                 }
 
-                // Barre de navigation XOS persistante (avec adaptation sous iOS)
+                // Coin X persistant
                 if s.setupDone {
                     VStack {
                         Spacer()
@@ -207,8 +223,9 @@ struct RootView: View {
             }
             .coordinateSpace(name: "XOSRootSpace")
         }
+        .ignoresSafeArea()
         .animation(.spring(response: 0.42, dampingFraction: 0.86), value: s.setupDone)
-        .animation(.spring(response: 0.42, dampingFraction: 0.86), value: s.isUnlocked)
+        .animation(.spring(response: 0.28, dampingFraction: 0.90), value: s.isUnlocked)
         .animation(.spring(response: 0.36, dampingFraction: 0.88), value: s.openAppID)
         .animation(.spring(response: 0.3, dampingFraction: 0.88), value: s.showPano)
         .animation(.spring(response: 0.28, dampingFraction: 0.9), value: s.showCC)
@@ -351,9 +368,9 @@ private struct XOSStatusBar: View {
                 }
             }
             .foregroundStyle(fg.opacity(0.92))
-            .padding(.horizontal, 22)
-            .padding(.top, 8)
-            .frame(height: 28)
+            .padding(.horizontal, 26)
+            .padding(.top, 14)
+            .frame(height: 30)
         }
     }
 
@@ -374,7 +391,10 @@ private struct XOSStatusBar: View {
 }
 
 
-/// Applique le rétrécissement / glissement en direct du Coin X uniquement sur l'app active
+/// Animation signature XOS ("carte de verre flottante") pilotée en direct en 2D par le Coin X :
+/// - Suivi libre simultané X et Y
+/// - Inclinaison 3D douce selon la direction du doigt
+/// - Dégradé de coins asymétriques XOS + halo de couleur d'accent
 private struct LiveAppTransformView<Content: View>: View {
     @ObservedObject var tracker: XOSGestureTracker
     let isActive: Bool
@@ -385,35 +405,55 @@ private struct LiveAppTransformView<Content: View>: View {
     let closedCorner: CGFloat
     let activeCorner: CGFloat
     let bgColor: Color
+    let accentColor: Color
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         let drag = (isActive && !isPanoOpen) ? tracker.cornerDrag : .zero
-        let isVertical = drag.height < 0 && abs(drag.height) >= abs(drag.width) * 0.9
-        let isHorizontal = abs(drag.width) > abs(drag.height) * 1.1
-        let upProgress = isVertical ? min(1.0, max(0.0, -drag.height / 260.0)) : 0.0
+        let clampedY: CGFloat = drag.height < 0 ? drag.height : drag.height * 0.25
+        let dist = hypot(drag.width, clampedY)
+        let liftProgress = min(1.0, max(0.0, dist / 240.0))
 
-        let scaleX = isActive
-            ? (isPanoOpen ? 0.93 : max(0.56, 1.0 - upProgress * 0.44))
-            : closedScaleX
-        let scaleY = isActive
-            ? (isPanoOpen ? 0.93 : max(0.56, 1.0 - upProgress * 0.44))
-            : closedScaleY
-        let offX = isActive
-            ? (isHorizontal ? drag.width * 0.42 : 0)
-            : closedOffset.width
-        let offY = isActive
-            ? (isVertical ? drag.height * 0.34 : 0)
-            : closedOffset.height
-        let corner = isActive
-            ? max(activeCorner, upProgress * 36.0)
-            : closedCorner
+        let dynamicScale = max(0.58, 1.0 - liftProgress * 0.42)
+        let scaleX = isActive ? (isPanoOpen ? 0.90 : dynamicScale) : closedScaleX
+        let scaleY = isActive ? (isPanoOpen ? 0.90 : dynamicScale) : closedScaleY
+
+        let offX = isActive ? drag.width * 0.52 : closedOffset.width
+        let offY = isActive ? clampedY * 0.42 : closedOffset.height
+
+        let tiltY = isActive && !isPanoOpen ? Double(max(-10, min(10, drag.width / 22.0))) : 0.0
+        let tiltX = isActive && !isPanoOpen ? Double(max(-8, min(8, -clampedY / 28.0))) : 0.0
+
+        let corner = isActive ? max(activeCorner, liftProgress * 36.0) : closedCorner
+        let sharpCorner = isActive ? max(4.0, corner * 0.2) : closedCorner
+        let shape = XOSAsymmetricShape(corner: corner, sharp: sharpCorner)
 
         content()
-            .padding(.top, 26)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(bgColor.ignoresSafeArea())
-            .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+            .ignoresSafeArea()
+            .clipShape(shape)
+            .overlay(
+                shape.stroke(
+                    LinearGradient(
+                        colors: [
+                            Color.white.opacity(Double(liftProgress) * 0.35),
+                            accentColor.opacity(Double(liftProgress) * 0.85)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: liftProgress > 0.01 ? 1.8 : 0
+                )
+            )
+            .shadow(
+                color: accentColor.opacity(Double(liftProgress) * 0.28),
+                radius: liftProgress * 22,
+                x: 0,
+                y: liftProgress * 8
+            )
+            .rotation3DEffect(.degrees(tiltY), axis: (x: 0, y: 1, z: 0), perspective: 0.45)
+            .rotation3DEffect(.degrees(tiltX), axis: (x: 1, y: 0, z: 0), perspective: 0.45)
             .scaleEffect(x: scaleX, y: scaleY)
             .offset(x: offX, y: offY)
             .opacity(isActive ? (isPanoOpen ? 0 : 1) : 0)
@@ -447,5 +487,60 @@ private struct XOSLiveTimerPill: View {
             .buttonStyle(.plain)
             .transition(.scale(scale: 0.7).combined(with: .opacity))
         }
+    }
+}
+
+/// Héberge chaque app dans son propre UIHostingController isolé et vivant en mémoire.
+/// La capture s'effectue uniquement sur sa vue locale (jamais sur UIWindow) :
+/// - Zéro bordure noire lors du dézoom Coin X
+/// - Zéro Coin X ni barre de statut dans l'aperçu
+/// - État complet conservé (scroll, onglets, saisies, page ouverte) à la réouverture
+private struct XOSAppSnapshotHost<Content: View>: UIViewControllerRepresentable {
+    let appID: String
+    let isDark: Bool
+    let bgColor: Color
+    let state: XOSState
+    @ViewBuilder let content: () -> Content
+
+    typealias HostedRoot = AnyView
+
+    private func makeHostedRoot() -> HostedRoot {
+        AnyView(
+            content()
+                .padding(.top, 42)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(bgColor.ignoresSafeArea())
+                .environmentObject(state)
+                .preferredColorScheme(isDark ? .dark : .light)
+                .environment(\.colorScheme, isDark ? .dark : .light)
+        )
+    }
+
+    private var uiBackgroundColor: UIColor {
+        isDark
+            ? UIColor(red: 7.0 / 255.0, green: 8.0 / 255.0, blue: 12.0 / 255.0, alpha: 1.0)
+            : UIColor(red: 244.0 / 255.0, green: 245.0 / 255.0, blue: 248.0 / 255.0, alpha: 1.0)
+    }
+
+    func makeUIViewController(context: Context) -> UIHostingController<HostedRoot> {
+        let vc = UIHostingController(rootView: makeHostedRoot())
+        vc.view.backgroundColor = uiBackgroundColor
+        vc.view.clipsToBounds = true
+        vc.view.insetsLayoutMarginsFromSafeArea = false
+        if #available(iOS 16.4, *) {
+            vc.safeAreaRegions = []
+        }
+        state.registerAppHostView(vc.view, for: appID)
+        return vc
+    }
+
+    func updateUIViewController(_ uiViewController: UIHostingController<HostedRoot>, context: Context) {
+        uiViewController.view.backgroundColor = uiBackgroundColor
+        uiViewController.overrideUserInterfaceStyle = isDark ? .dark : .light
+        state.registerAppHostView(uiViewController.view, for: appID)
+    }
+
+    static func dismantleUIViewController(_ uiViewController: UIHostingController<HostedRoot>, coordinator: ()) {
+        // Nettoyage automatique géré via WeakViewBox + closeAppCard/closeAllApps
     }
 }

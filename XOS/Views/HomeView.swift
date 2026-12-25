@@ -30,6 +30,8 @@ struct HomeView: View {
 
     // Sauvegarde / chargement d'écrans d'accueil
     @State private var showLayoutsSheet = false
+    @State private var selectedDockEditIndex: Int? = nil
+    @State private var showDockPicker = false
     @State private var newLayoutName = ""
 
     private var hasAnyWidget: Bool {
@@ -44,7 +46,7 @@ struct HomeView: View {
         GeometryReader { geo in
             let cols = max(2, min(s.gridColumns, 6))
             let rows = max(2, min(s.gridRows, 7))
-            let effectiveRows = hasAnyWidget ? max(2, rows - (s.homeWidgetSize == .large ? 2 : 1)) : rows
+            let effectiveRows = rows
             let slotsPerPage = max(1, cols * effectiveRows)
             let usedPages = max(1, Int(ceil(Double(max(1, s.homeSlots.count)) / Double(slotsPerPage))))
             let maxExtra = 1
@@ -52,11 +54,11 @@ struct HomeView: View {
             let pageCount = max(usedPages, usedPages + clampedExtra)
             let safePage = max(0, min(currentPage, pageCount - 1))
 
-            let spacing: CGFloat = cols >= 5 ? 10 : 14
-            let horizontalPadding: CGFloat = 20
-            let rowSpacing: CGFloat = 18
+            let spacing: CGFloat = cols >= 5 ? 10 : (cols == 4 ? 20 : 14)
+            let horizontalPadding: CGFloat = cols == 4 ? 24 : 20
+            let rowSpacing: CGFloat = cols == 4 ? 22 : 18
             let usableWidth = max(120, geo.size.width - horizontalPadding * 2 - spacing * CGFloat(cols - 1))
-            let tileSize = min(84, floor(usableWidth / CGFloat(cols)))
+            let tileSize = min(cols == 4 ? 64 : 84, floor(usableWidth / CGFloat(cols)))
             let cellHeight: CGFloat = tileSize + (s.showAppLabels ? 22 : 6)
 
             VStack(spacing: 0) {
@@ -72,12 +74,6 @@ struct HomeView: View {
                             .padding(.horizontal, horizontalPadding)
                             .padding(.bottom, 10)
                     }
-                } else if hasAnyWidget {
-                    widgetsStrip
-                        .padding(.horizontal, horizontalPadding)
-                        .padding(.top, 16)
-                        .padding(.bottom, 16)
-                        .transition(.opacity)
                 } else {
                     Spacer().frame(height: 18)
                 }
@@ -113,8 +109,7 @@ struct HomeView: View {
                             .tag(pageIndex)
                         }
                     }
-                    .tabViewStyle(.page(indexDisplayMode: pageCount > 1 ? .automatic : .never))
-                    .indexViewStyle(.page(backgroundDisplayMode: .never))
+                    .tabViewStyle(.page(indexDisplayMode: .never))
                     .simultaneousGesture(
                         DragGesture(minimumDistance: 0)
                             .onChanged { value in
@@ -135,13 +130,31 @@ struct HomeView: View {
                     )
                 }
 
-                // Dock fixe façon iOS (4 apps toujours visibles en bas de l'Accueil)
-                if !s.isHomeEditing {
-                    homeDock(tileSize: min(60, tileSize))
-                        .padding(.horizontal, horizontalPadding)
-                        .padding(.bottom, 16)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                // Points de page style iOS au-dessus du dock
+                if pageCount > 1 {
+                    HStack(spacing: 7) {
+                        ForEach(0..<pageCount, id: \.self) { idx in
+                            Circle()
+                                .fill(idx == safePage ? Color.white : Color.white.opacity(0.35))
+                                .frame(width: 7, height: 7)
+                                .onTapGesture {
+                                    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                                        currentPage = idx
+                                    }
+                                }
+                        }
+                    }
+                    .padding(.vertical, 6)
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 8)
+                } else {
+                    Spacer().frame(height: 12)
                 }
+
+                // Dock personnalisable (visible aussi en mode édition)
+                homeDock(tileSize: min(60, tileSize))
+                    .padding(.horizontal, horizontalPadding)
+                    .padding(.bottom, 12)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .onChange(of: pageCount) { newCount in
@@ -171,6 +184,12 @@ struct HomeView: View {
         }
         .sheet(isPresented: $showLayoutsSheet) {
             layoutsSheet
+                .environmentObject(s)
+                .preferredColorScheme(s.isDark ? .dark : .light)
+                .environment(\.colorScheme, s.isDark ? .dark : .light)
+        }
+        .sheet(isPresented: $showDockPicker) {
+            dockAppPickerSheet
                 .environmentObject(s)
                 .preferredColorScheme(s.isDark ? .dark : .light)
                 .environment(\.colorScheme, s.isDark ? .dark : .light)
@@ -226,7 +245,10 @@ struct HomeView: View {
                     let globalSlot = startSlot + localIdx
                     let appID = globalSlot < s.homeSlots.count ? s.homeSlots[globalSlot] : nil
 
-                    if let id = appID, let app = lookup[id] {
+                    if let id = appID, id.hasPrefix("w:") {
+                        HomeGridWidgetTile(token: id, size: tileSize, cellHeight: cellHeight)
+                            .frame(height: cellHeight, alignment: .top)
+                    } else if let id = appID, let app = lookup[id] {
                         Button {
                             cancelEditHold()
                             XOSHaptics.light()
@@ -386,18 +408,24 @@ struct HomeView: View {
                             .frame(width: tileSize + 8, height: tileSize + 8)
                             .offset(y: s.showAppLabels ? -8 : 0)
 
-                        if let id = appID, let app = lookup[id], !isDraggingThis {
+                        if let id = appID, (lookup[id] != nil || id.hasPrefix("w:")), !isDraggingThis {
                             // AUCUN contour bleu autour des icônes en mode édition
-                            XOSAppIconTile(
-                                app: app,
-                                label: s.appName(app),
-                                size: tileSize,
-                                shape: s.iconShape,
-                                style: s.iconStyle,
-                                accent: s.accentColor,
-                                showLabel: s.showAppLabels,
-                                badgeCount: s.badgeCount(for: app.id)
-                            )
+                            Group {
+                                if let app = lookup[id] {
+                                    XOSAppIconTile(
+                                        app: app,
+                                        label: s.appName(app),
+                                        size: tileSize,
+                                        shape: s.iconShape,
+                                        style: s.iconStyle,
+                                        accent: s.accentColor,
+                                        showLabel: s.showAppLabels,
+                                        badgeCount: s.badgeCount(for: app.id)
+                                    )
+                                } else {
+                                    HomeGridWidgetTile(token: id, size: tileSize, cellHeight: cellHeight)
+                                }
+                            }
                             .rotationEffect(.degrees(wigglePhase ? (localIdx % 2 == 0 ? 1.8 : -1.8) : (localIdx % 2 == 0 ? -1.8 : 1.8)))
                             .contentShape(Rectangle())
                             .gesture(
@@ -657,49 +685,132 @@ struct HomeView: View {
     }
 
 
-    // MARK: - Dock fixe en bas de l'Accueil
+    // MARK: - Dock personnalisable en bas de l'Accueil (modifiable en mode édition)
     private func homeDock(tileSize: CGFloat) -> some View {
-        let dockIDs = ["browser", "camera", "photos", "settings"]
         let lookup = appLookup()
-        let dockApps = dockIDs.compactMap { lookup[$0] }
-        return HStack(spacing: 16) {
-            ForEach(dockApps) { app in
-                Button {
-                    XOSHaptics.light()
-                    withAnimation(.spring(response: 0.36, dampingFraction: 0.88)) {
-                        s.openApp(app.id)
-                    }
-                } label: {
-                    XOSAppIconTile(
-                        app: app,
-                        label: s.appName(app),
-                        size: tileSize,
-                        shape: s.iconShape,
-                        style: s.iconStyle,
-                        accent: s.accentColor,
-                        showLabel: false,
-                        badgeCount: s.badgeCount(for: app.id)
-                    )
-                    .background(
-                        GeometryReader { ig in
-                            let f = ig.frame(in: .named("XOSRootSpace"))
-                            Color.clear
-                                .onAppear {
-                                    if f.width > 10 { s.iconFrames[app.id] = f }
+        let dockIDs = s.dockAppIDs
+        return VStack(spacing: 6) {
+            if s.isHomeEditing {
+                Text(s.t("Touche une app du dock pour la changer ou glisse-la", "Tap a dock app to swap or drag to reorder"))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            HStack(spacing: 16) {
+                ForEach(dockIDs.indices, id: \.self) { idx in
+                    let appID = dockIDs[idx]
+                    if let app = lookup[appID] {
+                        Button {
+                            if s.isHomeEditing {
+                                XOSHaptics.light()
+                                selectedDockEditIndex = idx
+                                showDockPicker = true
+                            } else {
+                                XOSHaptics.light()
+                                withAnimation(.spring(response: 0.36, dampingFraction: 0.88)) {
+                                    s.openApp(app.id)
                                 }
-                                .onChange(of: f) { rect in
-                                    if rect.width > 10 { s.iconFrames[app.id] = rect }
+                            }
+                        } label: {
+                            ZStack(alignment: .topTrailing) {
+                                XOSAppIconTile(
+                                    app: app,
+                                    label: s.appName(app),
+                                    size: tileSize,
+                                    shape: s.iconShape,
+                                    style: s.iconStyle,
+                                    accent: s.accentColor,
+                                    showLabel: false,
+                                    badgeCount: s.isHomeEditing ? 0 : s.badgeCount(for: app.id)
+                                )
+                                .rotationEffect(.degrees(s.isHomeEditing ? (wigglePhase ? (idx % 2 == 0 ? 1.5 : -1.5) : (idx % 2 == 0 ? -1.5 : 1.5)) : 0))
+                                if s.isHomeEditing {
+                                    Image(systemName: "arrow.triangle.2.circlepath.circle.fill")
+                                        .font(.system(size: 16))
+                                        .foregroundStyle(.white, s.accentColor)
+                                        .offset(x: 4, y: -4)
                                 }
+                            }
+                            .background(
+                                GeometryReader { ig in
+                                    let f = ig.frame(in: .named("XOSRootSpace"))
+                                    Color.clear
+                                        .onAppear {
+                                            if f.width > 10 && s.iconFrames[app.id] != f { s.iconFrames[app.id] = f }
+                                        }
+                                        .onChange(of: f) { rect in
+                                            if rect.width > 10 && s.iconFrames[app.id] != rect { s.iconFrames[app.id] = rect }
+                                        }
+                                }
+                            )
                         }
-                    )
+                        .buttonStyle(.plain)
+                        .frame(maxWidth: .infinity)
+                        .modifier(DockEditDragDropModifier(enabled: s.isHomeEditing, dockIndex: idx) { fromIdx, toIdx in
+                            s.swapDockSlots(fromIdx, toIdx)
+                        })
+                    }
                 }
-                .buttonStyle(.plain)
-                .frame(maxWidth: .infinity)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 28, sharp: 6, glowIntensity: s.isHomeEditing ? 0.95 : 0.65)
+        }
+    }
+
+    private var dockAppPickerSheet: some View {
+        let idx = selectedDockEditIndex ?? 0
+        return NavigationStack {
+            List {
+                ForEach(xBaseApps, id: \.id) { (app: XOSAppItem) in
+                    let isCurrent = s.dockAppIDs.indices.contains(idx) && s.dockAppIDs[idx] == app.id
+                    Button {
+                        var copy = s.dockAppIDs
+                        if let existing = copy.firstIndex(of: app.id), existing != idx {
+                            copy.swapAt(existing, idx)
+                        } else if copy.indices.contains(idx) {
+                            copy[idx] = app.id
+                        } else if copy.count < 4 {
+                            copy.append(app.id)
+                        }
+                        s.setDockAppIDs(copy)
+                        selectedDockEditIndex = nil
+                        showDockPicker = false
+                    } label: {
+                        HStack(spacing: 12) {
+                            XOSAppIconTile(
+                                app: app,
+                                label: s.appName(app),
+                                size: 36,
+                                shape: s.iconShape,
+                                style: s.iconStyle,
+                                accent: s.accentColor,
+                                showLabel: false,
+                                badgeCount: 0
+                            )
+                            Text(s.appName(app))
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            if isCurrent {
+                                Image(systemName: "checkmark")
+                                    .foregroundStyle(s.accentColor)
+                                    .fontWeight(.semibold)
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle(s.t("App du dock", "Dock app"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(s.t("Fermer", "Close")) {
+                        selectedDockEditIndex = nil
+                        showDockPicker = false
+                    }
+                }
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 28, sharp: 6, glowIntensity: 0.65)
     }
 
     // MARK: - Helpers mode édition
@@ -921,8 +1032,10 @@ struct XOSAppIconTile: View {
 
             if showLabel {
                 Text(label)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: 11.5, weight: .medium))
                     .lineLimit(1)
+                    .minimumScaleFactor(0.82)
+                    .frame(width: size + 16)
                     .opacity(0.92)
             }
         }
@@ -1011,5 +1124,121 @@ private struct HomeTimerWidgetCard: View {
         .padding(pad)
         .frame(maxWidth: .infinity, alignment: .leading)
         .xosCard(isDark: isDark, accent: accent, corner: corner, sharp: 5, glowIntensity: ticker.timerRunning ? 1.05 : 0.65)
+    }
+}
+
+
+/// Widget affiché dans une case de la grille (taille 1 case, comme une app)
+private struct HomeGridWidgetTile: View {
+    @EnvironmentObject var s: XOSState
+    let token: String
+    let size: CGFloat
+    let cellHeight: CGFloat
+
+    private var isVisible: Bool {
+        switch token {
+        case "w:clock": return s.showHomeClockWidget
+        case "w:battery": return s.showHomeBatteryWidget
+        case "w:timer": return s.showHomeTimerWidget
+        default: return false
+        }
+    }
+
+    var body: some View {
+        Group {
+            if isVisible {
+                content
+                    .frame(width: size, height: size)
+                    .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 16, sharp: 5, glowIntensity: 0.5)
+            } else {
+                Color.clear.frame(width: size, height: size)
+            }
+        }
+        .frame(height: cellHeight, alignment: .top)
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch token {
+        case "w:clock":
+            TimelineView(.everyMinute) { ctx in
+                VStack(spacing: 2) {
+                    Image(systemName: "clock.fill")
+                        .font(.system(size: size * 0.2))
+                        .foregroundStyle(s.accentColor)
+                    Text(XOSFormatters.string(ctx.date, format: "HH:mm", localeID: s.language == .fr ? "fr_FR" : "en_US"))
+                        .font(.system(size: size * 0.24, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                }
+                .foregroundStyle(s.isDark ? Color.white : Color.black)
+            }
+        case "w:battery":
+            let level: Int = {
+                UIDevice.current.isBatteryMonitoringEnabled = true
+                let raw = UIDevice.current.batteryLevel
+                return raw < 0 ? 100 : Int((raw * 100).rounded())
+            }()
+            VStack(spacing: 2) {
+                Image(systemName: "battery.100")
+                    .font(.system(size: size * 0.2))
+                    .foregroundStyle(s.accentColor)
+                Text("\(level)%")
+                    .font(.system(size: size * 0.24, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+            }
+            .foregroundStyle(s.isDark ? Color.white : Color.black)
+        default: // timer
+            HomeTimerTileText(ticker: s.clockTicker, size: size, accent: s.accentColor, isDark: s.isDark)
+        }
+    }
+}
+
+/// Affichage du minuteur dans la tuile (se met à jour en direct)
+private struct HomeTimerTileText: View {
+    @ObservedObject var ticker: XOSClockTicker
+    let size: CGFloat
+    let accent: Color
+    let isDark: Bool
+
+    var body: some View {
+        let r = ticker.timerRemainingSeconds
+        VStack(spacing: 2) {
+            Image(systemName: "timer")
+                .font(.system(size: size * 0.2))
+                .foregroundStyle(accent)
+            Text(ticker.timerRunning ? String(format: "%02d:%02d", r / 60, r % 60) : "--:--")
+                .font(.system(size: size * 0.22, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+        }
+        .foregroundStyle(isDark ? Color.white : Color.black)
+    }
+}
+
+private struct DockEditDragDropModifier: ViewModifier {
+    let enabled: Bool
+    let dockIndex: Int
+    let onSwap: (Int, Int) -> Void
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if enabled {
+            content
+                .onDrag { () -> NSItemProvider in
+                    NSItemProvider(object: NSString(string: "dock:\(dockIndex)"))
+                }
+                .onDrop(of: [.text], isTargeted: nil) { providers in
+                    guard let p = providers.first else { return false }
+                    p.loadObject(ofClass: NSString.self) { obj, _ in
+                        guard let str = obj as? String, str.hasPrefix("dock:"), let fromIdx = Int(str.dropFirst(5)) else { return }
+                        DispatchQueue.main.async {
+                            onSwap(fromIdx, dockIndex)
+                        }
+                    }
+                    return true
+                }
+        } else {
+            content
+        }
     }
 }
