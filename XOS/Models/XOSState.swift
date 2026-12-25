@@ -271,6 +271,11 @@ final class XOSState: ObservableObject {
     @Published var navBarColorMode: XOSNavBarColorMode = .adaptive
     @Published var navBarCustomHex: String = "38bdf8"
     @Published var adaptForIOS: Bool = true
+    @Published var dockAppIDs: [String] = ["browser", "camera", "photos", "settings"] {
+        didSet {
+            UserDefaults.standard.set(dockAppIDs, forKey: "xos_dock_app_ids")
+        }
+    }
     @Published var isHomeEditing: Bool = false
     @Published var openAppID: String? = nil
     @Published var recentApps: [String] = []
@@ -469,6 +474,9 @@ final class XOSState: ObservableObject {
         navBarColorMode = XOSNavBarColorMode(rawValue: d.string(forKey: "xos_navbar_color_mode") ?? "adaptive") ?? .adaptive
         if let nch = d.string(forKey: "xos_navbar_custom_hex") { navBarCustomHex = nch }
         adaptForIOS = d.object(forKey: "xos_adapt_for_ios") as? Bool ?? true
+        if let savedDock = d.stringArray(forKey: "xos_dock_app_ids"), !savedDock.isEmpty {
+            dockAppIDs = savedDock
+        }
         homeEngine.loadSavedOrder()
         useCustomAccent = d.bool(forKey: "xos_use_custom_accent")
         if let cah = d.string(forKey: "xos_custom_accent_hex") { customAccentHex = cah }
@@ -722,6 +730,10 @@ final class XOSState: ObservableObject {
     func setFaceIDEnabled(_ enabled: Bool) {
         faceIDEnabled = enabled
         UserDefaults.standard.set(enabled, forKey: "xos_faceid_enabled")
+    }
+
+    var hasInternetConnection: Bool {
+        !airplaneOn && (wifiOn || fiveGOn)
     }
 
     var navBarColor: Color {
@@ -1556,7 +1568,6 @@ final class XOSState: ObservableObject {
     }
 
     func setWallpaperEffects(dim: Double? = nil, blur: Double? = nil) {
-        let d = UserDefaults.standard
         if let dim {
             wallpaperDim = max(0.0, min(0.7, dim))
             saveDebounced(wallpaperDim, forKey: "xos_wp_dim")
