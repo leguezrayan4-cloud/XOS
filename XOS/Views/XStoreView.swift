@@ -19,6 +19,7 @@ struct XStoreView: View {
     @State private var isCheckingUpdates = false
     @State private var isUpdatingAll = false
     @State private var updateProgress: Double = 0
+    @State private var pendingInstallApp: XOSStoreApp? = nil
 
     private var installedApps: [XOSStoreApp] {
         s.storeApps.filter { $0.isInstalled }
@@ -36,9 +37,15 @@ struct XStoreView: View {
                 .padding(.horizontal, 18)
                 .padding(.bottom, 12)
 
-            demoNoticeBanner
-                .padding(.horizontal, 18)
-                .padding(.bottom, 12)
+            if !s.hasInternetConnection {
+                offlineBanner
+                    .padding(.horizontal, 18)
+                    .padding(.bottom, 12)
+            } else {
+                demoNoticeBanner
+                    .padding(.horizontal, 18)
+                    .padding(.bottom, 12)
+            }
 
             ScrollView {
                 VStack(spacing: 14) {
@@ -57,6 +64,24 @@ struct XStoreView: View {
             .scrollIndicators(.hidden)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .alert(
+            s.t("Installer l’application ?", "Install app?"),
+            isPresented: Binding(
+                get: { pendingInstallApp != nil },
+                set: { if !$0 { pendingInstallApp = nil } }
+            ),
+            presenting: pendingInstallApp
+        ) { app in
+            Button(s.t("Installer", "Install")) {
+                confirmAndStartInstall(app)
+                pendingInstallApp = nil
+            }
+            Button(s.t("Annuler", "Cancel"), role: .cancel) {
+                pendingInstallApp = nil
+            }
+        } message: { app in
+            Text("\(app.name) (\(String(format: "%.1f", app.sizeMB)) Mo) — \(s.t("elle apparaîtra sur ton écran d’accueil.", "it will appear on your Home screen."))")
+        }
     }
 
     private var headerBar: some View {
@@ -102,6 +127,31 @@ struct XStoreView: View {
         .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: s.accentColor, isPrimary: active, corner: 12, sharp: 4))
     }
 
+    private var offlineBanner: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "wifi.slash")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(.red)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(s.t("Aucune connexion Internet", "No Internet connection"))
+                    .font(.caption.weight(.semibold))
+                Text(s.t("Active le Wi-Fi ou la 5G pour installer des apps.", "Enable Wi-Fi or 5G to install apps."))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button(s.t("Réglages", "Settings")) {
+                s.openApp("settings")
+            }
+            .font(.caption2.weight(.bold))
+            .foregroundStyle(s.accentColor)
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .xosCard(isDark: s.isDark, accent: .red, corner: 14, sharp: 4, glowIntensity: 0.65)
+    }
+
     private var demoNoticeBanner: some View {
         HStack(spacing: 8) {
             Image(systemName: "info.circle.fill")
@@ -137,19 +187,40 @@ struct XStoreView: View {
 
                 Spacer(minLength: 4)
 
-                if busyIDs.contains(app.id) {
-                    XOSLoader(size: 20, color: s.accentColor)
-                        .frame(width: 72)
+                if let progress = s.installingProgress[app.id] {
+                    VStack(spacing: 4) {
+                        Text("\(Int((progress * 100).rounded()))%")
+                            .font(.caption2.weight(.bold))
+                            .monospacedDigit()
+                            .foregroundStyle(s.accentColor)
+                        ZStack(alignment: .leading) {
+                            Capsule()
+                                .fill(Color.primary.opacity(0.14))
+                                .frame(width: 66, height: 6)
+                            Capsule()
+                                .fill(s.accentColor)
+                                .frame(width: max(6, 66 * CGFloat(progress)), height: 6)
+                        }
+                    }
+                    .frame(width: 72)
                 } else if app.isInstalled {
-                    Text(s.t("Installée", "Installed"))
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(s.accentColor)
-                        .padding(.horizontal, 10)
-                        .frame(height: 32)
-                        .background(s.accentColor.opacity(0.14), in: XOSAsymmetricShape(corner: 10, sharp: 3))
+                    Button {
+                        XOSHaptics.light()
+                        s.openApp(app.id)
+                    } label: {
+                        Text(s.t("Ouvrir", "Open"))
+                            .font(.caption.weight(.bold))
+                            .padding(.horizontal, 14)
+                            .frame(height: 32)
+                    }
+                    .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: s.accentColor, isPrimary: false, corner: 10, sharp: 3))
                 } else {
                     Button {
-                        installWithAnimation(app.id)
+                        guard s.hasInternetConnection else {
+                            XOSHaptics.medium()
+                            return
+                        }
+                        pendingInstallApp = app
                     } label: {
                         Text(s.t("Obtenir", "Get"))
                             .font(.caption.weight(.bold))
@@ -157,6 +228,7 @@ struct XStoreView: View {
                             .frame(height: 32)
                     }
                     .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: s.accentColor, isPrimary: true, corner: 10, sharp: 3))
+                    .opacity(s.hasInternetConnection ? 1.0 : 0.45)
                 }
             }
             .padding(14)
@@ -396,12 +468,19 @@ struct XStoreView: View {
         }
     }
 
-    private func installWithAnimation(_ id: String) {
-        busyIDs.insert(id)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
-            busyIDs.remove(id)
+    private func confirmAndStartInstall(_ app: XOSStoreApp) {
+        guard s.hasInternetConnection else { return }
+        if s.faceIDEnabled && XOSBiometrics.availableType() != .none {
+            XOSBiometrics.authenticate(reason: s.t("Installer \(app.name)", "Install \(app.name)")) { ok in
+                if ok {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.84)) {
+                        s.beginInstallStoreApp(app.id)
+                    }
+                }
+            }
+        } else {
             withAnimation(.spring(response: 0.3, dampingFraction: 0.84)) {
-                s.installStoreApp(id)
+                s.beginInstallStoreApp(app.id)
             }
         }
     }

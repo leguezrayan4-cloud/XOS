@@ -25,6 +25,7 @@ struct RootView: View {
                 } else {
                     XOSWallpaperBackground(isLockScreen: false)
                         .blur(radius: 14)
+                        .drawingGroup()
                 }
 
                 if !s.setupDone {
@@ -357,6 +358,8 @@ struct RootView: View {
             BrowserView()
         case "xstore":
             XStoreView()
+        case "store_music", "store_files", "store_calendar", "store_translate", "store_maps", "store_mail":
+            XStoreMiniAppView(appID: id)
         default:
             if let app = xBaseApps.first(where: { $0.id == id }) {
                 VStack(spacing: 18) {
@@ -474,39 +477,25 @@ private struct LiveAppTransformView<Content: View>: View {
         let offX = shown ? drag.width * 0.68 : closedOffset.width
         let offY = shown ? clampedY * 0.58 : closedOffset.height
 
-        let tiltY = shown && !isPanoOpen ? Double(max(-8, min(8, drag.width / 28.0))) : 0.0
-        let tiltX = shown && !isPanoOpen ? Double(max(-6, min(6, -clampedY / 34.0))) : 0.0
-
         let corner = shown ? max(activeCorner, liftProgress * 36.0) : closedCorner
-        let sharpCorner = shown ? max(4.0, corner * 0.2) : closedCorner
-        let shape = XOSAsymmetricShape(corner: corner, sharp: sharpCorner)
+        let clipRect = RoundedRectangle(cornerRadius: corner, style: .continuous)
 
         content()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(bgColor.ignoresSafeArea())
             .ignoresSafeArea()
-            .clipShape(shape)
+            .clipShape(clipRect)
             .overlay(
-                shape.stroke(
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(Double(liftProgress) * 0.35),
-                            accentColor.opacity(Double(liftProgress) * 0.85)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: liftProgress > 0.01 ? 1.8 : 0
-                )
+                clipRect
+                    .stroke(accentColor.opacity(Double(liftProgress) * 0.65), lineWidth: 1.5)
+                    .opacity(liftProgress > 0.02 ? 1.0 : 0.0)
             )
             .shadow(
-                color: accentColor.opacity(Double(liftProgress) * 0.28),
-                radius: liftProgress * 22,
+                color: accentColor.opacity(Double(liftProgress) * 0.22),
+                radius: 12,
                 x: 0,
-                y: liftProgress * 8
+                y: 4
             )
-            .rotation3DEffect(.degrees(tiltY), axis: (x: 0, y: 1, z: 0), perspective: 0.45)
-            .rotation3DEffect(.degrees(tiltX), axis: (x: 1, y: 0, z: 0), perspective: 0.45)
             .scaleEffect(x: scaleX, y: scaleY)
             .offset(x: offX, y: offY)
             .opacity(shown ? (isPanoOpen ? 0 : 1) : 0)

@@ -32,9 +32,10 @@ struct HomeView: View {
     @State private var selectedDockEditIndex: Int? = nil
     @State private var showDockPicker = false
     @State private var newLayoutName = ""
+    @State private var pendingUninstallApp: XOSAppItem? = nil
 
     private func appLookup() -> [String: XOSAppItem] {
-        Dictionary(uniqueKeysWithValues: xBaseApps.map { ($0.id, $0) })
+        Dictionary(uniqueKeysWithValues: s.allAvailableApps.map { ($0.id, $0) })
     }
 
     var body: some View {
@@ -178,6 +179,26 @@ struct HomeView: View {
         .xosModal(isPresented: $showDockPicker, title: s.t("App du dock", "Dock app")) {
             dockAppPickerSheet
         }
+        .alert(
+            s.t("Désinstaller l’app ?", "Uninstall app?"),
+            isPresented: Binding(
+                get: { pendingUninstallApp != nil },
+                set: { if !$0 { pendingUninstallApp = nil } }
+            ),
+            presenting: pendingUninstallApp
+        ) { app in
+            Button(s.t("Désinstaller", "Uninstall"), role: .destructive) {
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                    s.uninstallStoreApps([app.id])
+                }
+                pendingUninstallApp = nil
+            }
+            Button(s.t("Annuler", "Cancel"), role: .cancel) {
+                pendingUninstallApp = nil
+            }
+        } message: { app in
+            Text(s.t("« \(s.appName(app)) » sera retirée de l’écran d’accueil. Tu pourras la réinstaller dans X Store.", "\"\(s.appName(app))\" will be removed from your Home screen. You can reinstall it in X Store."))
+        }
     }
 
     // MARK: - Appui long automatique 1,5 s (sans attendre le relâchement)
@@ -230,8 +251,10 @@ struct HomeView: View {
                     let appID = globalSlot < s.homeSlots.count ? s.homeSlots[globalSlot] : nil
 
                     if let id = appID, let app = lookup[id] {
+                        let installProg = s.installingProgress[app.id]
                         Button {
                             cancelEditHold()
+                            guard installProg == nil else { return }
                             XOSHaptics.light()
                             if let exactRect = s.iconFrames["grid:\(globalSlot)"] {
                                 s.lastTappedIconFrames[app.id] = exactRect
@@ -240,16 +263,37 @@ struct HomeView: View {
                                 s.openApp(app.id)
                             }
                         } label: {
-                            XOSAppIconTile(
-                                app: app,
-                                label: s.appName(app),
-                                size: tileSize,
-                                shape: s.iconShape,
-                                style: s.iconStyle,
-                                accent: s.accentColor,
-                                showLabel: s.showAppLabels,
-                                badgeCount: s.badgeCount(for: app.id)
-                            )
+                            ZStack(alignment: .top) {
+                                XOSAppIconTile(
+                                    app: app,
+                                    label: s.appName(app),
+                                    size: tileSize,
+                                    shape: s.iconShape,
+                                    style: s.iconStyle,
+                                    accent: s.accentColor,
+                                    showLabel: s.showAppLabels,
+                                    badgeCount: installProg == nil ? s.badgeCount(for: app.id) : 0
+                                )
+                                .opacity(installProg == nil ? 1.0 : 0.72)
+
+                                if let p = installProg {
+                                    VStack(spacing: 4) {
+                                        Text("\(Int((p * 100).rounded()))%")
+                                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                                            .foregroundStyle(.white)
+                                        ZStack(alignment: .leading) {
+                                            Capsule()
+                                                .fill(Color.white.opacity(0.24))
+                                                .frame(width: tileSize - 14, height: 5)
+                                            Capsule()
+                                                .fill(s.accentColor)
+                                                .frame(width: max(5, (tileSize - 14) * CGFloat(p)), height: 5)
+                                        }
+                                    }
+                                    .frame(width: tileSize, height: tileSize)
+                                    .background(Color.black.opacity(0.55), in: RoundedRectangle(cornerRadius: s.iconShape.radius(for: tileSize), style: .continuous))
+                                }
+                            }
                             .frame(height: cellHeight, alignment: .top)
                             .background(
                                 GeometryReader { ig in
@@ -396,16 +440,30 @@ struct HomeView: View {
 
                         if let id = appID, let app = lookup[id] {
                             // AUCUN contour bleu autour des icônes en mode édition
-                            XOSAppIconTile(
-                                app: app,
-                                label: s.appName(app),
-                                size: tileSize,
-                                shape: s.iconShape,
-                                style: s.iconStyle,
-                                accent: s.accentColor,
-                                showLabel: s.showAppLabels,
-                                badgeCount: s.badgeCount(for: app.id)
-                            )
+                            ZStack(alignment: .topLeading) {
+                                XOSAppIconTile(
+                                    app: app,
+                                    label: s.appName(app),
+                                    size: tileSize,
+                                    shape: s.iconShape,
+                                    style: s.iconStyle,
+                                    accent: s.accentColor,
+                                    showLabel: s.showAppLabels,
+                                    badgeCount: s.badgeCount(for: app.id)
+                                )
+                                if s.isStoreApp(app.id) {
+                                    Button {
+                                        XOSHaptics.light()
+                                        pendingUninstallApp = app
+                                    } label: {
+                                        Image(systemName: "minus.circle.fill")
+                                            .font(.system(size: 19))
+                                            .foregroundStyle(.white, .red)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .offset(x: 4, y: -6)
+                                }
+                            }
                             .rotationEffect(.degrees(wigglePhase ? (localIdx % 2 == 0 ? 1.8 : -1.8) : (localIdx % 2 == 0 ? -1.8 : 1.8)))
                             .opacity(isDraggingThis ? 0.0 : 1.0)
                             .contentShape(Rectangle())
