@@ -438,61 +438,58 @@ struct NotificationCenterView: View {
                     }
                 }
 
-            VStack(spacing: 14) {
-                // Poignée
-                Capsule()
-                    .fill(Color.primary.opacity(0.28))
-                    .frame(width: 42, height: 5)
-                    .padding(.top, 10)
-
-                // Heure et date en grand en haut
+            VStack(spacing: 12) {
+                // Date & grande horloge façon iOS (cohérente avec l'écran verrouillé)
                 TimelineView(.everyMinute) { ctx in
                     VStack(spacing: 2) {
-                        Text(ncTimeText(ctx.date))
-                            .font(.system(size: 46, weight: .thin, design: .rounded))
-                            .tracking(-1.5)
                         Text(ncDateText(ctx.date))
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(s.accentColor)
+                            .font(.system(size: 20, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.92))
+                            .shadow(color: .black.opacity(0.24), radius: 5, y: 2)
+                        Text(ncTimeText(ctx.date))
+                            .font(.system(size: 84, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .tracking(-2)
+                            .foregroundStyle(.white)
+                            .shadow(color: .black.opacity(0.24), radius: 10, y: 3)
                     }
-                    .padding(.top, 2)
+                    .padding(.top, 58)
                 }
 
-                // En-tête
+                // En-tête façon iOS (discret au-dessus de la pile)
                 HStack(alignment: .center) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(s.t("Notifications", "Notifications"))
-                            .font(.title2.weight(.semibold))
-                        if !s.notifications.isEmpty {
-                            Text("\(s.notifications.count) \(s.t("enregistrée(s)", "total"))")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
+                    Text(s.t("Centre de notifications", "Notification Center"))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary.opacity(0.86))
 
                     Spacer()
 
                     if !s.notifications.isEmpty {
                         Button {
+                            XOSHaptics.medium()
                             withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
                                 s.clearAllNotifications()
                             }
                         } label: {
-                            Text(s.t("Tout effacer", "Clear all"))
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.primary)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 7)
-                                .background(.ultraThinMaterial, in: Capsule())
-                                .overlay(
-                                    Capsule().stroke(s.isDark ? Color.white.opacity(0.16) : Color.black.opacity(0.1), lineWidth: 1)
-                                )
+                            HStack(spacing: 4) {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 10, weight: .bold))
+                                Text(s.t("Effacer", "Clear"))
+                                    .font(.caption.weight(.semibold))
+                            }
+                            .foregroundStyle(.primary)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(.ultraThinMaterial, in: Capsule())
+                            .overlay(
+                                Capsule().stroke(s.isDark ? Color.white.opacity(0.18) : Color.black.opacity(0.1), lineWidth: 1)
+                            )
                         }
                         .buttonStyle(.plain)
                     }
                 }
                 .padding(.horizontal, 20)
-                .padding(.top, 4)
+                .padding(.top, 10)
 
                 if s.notifications.isEmpty {
                     Spacer()
@@ -515,9 +512,15 @@ struct NotificationCenterView: View {
                         )
                         .padding(.horizontal, 18)
                         .padding(.top, 4)
-                        .padding(.bottom, 28)
+                        .padding(.bottom, 18)
                     }
                 }
+
+                // Barre inférieure façon iOS pour remonter
+                Capsule()
+                    .fill(Color.primary.opacity(0.32))
+                    .frame(width: 134, height: 5)
+                    .padding(.bottom, 10)
             }
         }
 
@@ -528,6 +531,8 @@ struct NotificationCenterView: View {
     }
 
     private func ncDateText(_ d: Date) -> String {
-        XOSFormatters.fullDate(d, localeID: s.language == .fr ? "fr_FR" : "en_US")
+        let fmt = s.language == .fr ? "EEEE d MMMM" : "EEEE, MMMM d"
+        let raw = XOSFormatters.string(d, format: fmt, localeID: s.language == .fr ? "fr_FR" : "en_US")
+        return raw.prefix(1).uppercased() + raw.dropFirst()
     }
 }

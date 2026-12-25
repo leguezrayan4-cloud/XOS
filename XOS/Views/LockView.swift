@@ -1,11 +1,10 @@
 import SwiftUI
 import LocalAuthentication
 
-/// Étape 2 de XOS : Écran de verrouillage
-/// - Grande horloge centrée en haut (style iOS)
-/// - Jour abrégé à gauche (ex: mer.), numéro du jour en bas au centre (ex: 23), mois abrégé à droite (ex: déc.)
-/// - Raccourcis personnalisables en bas (par défaut Lampe à gauche, Caméra à droite ; désactivables dans Réglages)
-/// - Glisser vers le haut pour déverrouiller ou saisir le code
+/// Étape 2 de XOS : Écran de verrouillage (structure iOS + verre fumé XOS)
+/// - Cadenas animé, date complète au-dessus et grande horloge centrée façon iOS
+/// - Raccourcis bas en verre fumé (Lampe, Caméra ou rien, personnalisables dans Réglages)
+/// - Glisser vers le haut OU Coin X pour déverrouiller avec retour haptique
 struct LockView: View {
     @EnvironmentObject var s: XOSState
     @State private var showAuth = false
@@ -14,6 +13,7 @@ struct LockView: View {
     @State private var showCameraOverlay = false
     @State private var unlockDragY: CGFloat = 0
     @State private var isBiometricRunning = false
+    @State private var lockIconUnlocked = false
 
     var body: some View {
         ZStack {
@@ -32,8 +32,8 @@ struct LockView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .persistentSystemOverlays(.hidden)
-        .animation(.spring(response: 0.4, dampingFraction: 0.86), value: showAuth)
-        .animation(.spring(response: 0.36, dampingFraction: 0.88), value: showCameraOverlay)
+        .animation(.spring(response: 0.36, dampingFraction: 0.88), value: showAuth)
+        .animation(.spring(response: 0.34, dampingFraction: 0.88), value: showCameraOverlay)
         .onChange(of: s.unlockRequestID) { _ in
             if !showAuth && !showCameraOverlay {
                 attemptUnlock()
@@ -41,34 +41,37 @@ struct LockView: View {
         }
     }
 
-    // MARK: - Écran verrouillé (déverrouillage uniquement via le Coin X _|)
+    // MARK: - Écran verrouillé (style iOS + verre fumé XOS)
     private var lockedContent: some View {
-        ZStack(alignment: .bottomTrailing) {
+        let dragProgress = min(1.0, max(0.0, Double(-unlockDragY) / 180.0))
+
+        return ZStack(alignment: .bottomTrailing) {
             VStack(spacing: 0) {
+                // Cadenas animé façon iOS
+                Image(systemName: lockIconUnlocked ? "lock.open.fill" : "lock.fill")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(lockIconUnlocked ? s.accentColor : .white.opacity(0.92))
+                    .frame(width: 30, height: 30)
+                    .padding(.top, 54)
+                    .scaleEffect(lockIconUnlocked ? 1.15 : 1.0)
+                    .animation(.spring(response: 0.28, dampingFraction: 0.72), value: lockIconUnlocked)
+
                 TimelineView(.everyMinute) { ctx in
-                    VStack(spacing: 8) {
-                        HStack(alignment: .center, spacing: 18) {
-                            Text(weekdayShort(ctx.date))
-                                .font(.system(size: 18, weight: .medium))
-                                .opacity(0.75)
-                                .frame(minWidth: 46, alignment: .trailing)
+                    VStack(spacing: 2) {
+                        Text(fullDateText(ctx.date))
+                            .font(.system(size: 20, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.94))
+                            .shadow(color: .black.opacity(0.28), radius: 6, y: 2)
 
-                            Text(timeText(ctx.date))
-                                .font(.system(size: 86, weight: .thin, design: .rounded))
-                                .tracking(-3)
-
-                            Text(monthShort(ctx.date))
-                                .font(.system(size: 18, weight: .medium))
-                                .opacity(0.75)
-                                .frame(minWidth: 46, alignment: .leading)
-                        }
-
-                        Text(dayNumber(ctx.date))
-                            .font(.system(size: 22, weight: .semibold, design: .rounded))
-                            .foregroundStyle(s.accentColor)
+                        Text(timeText(ctx.date))
+                            .font(.system(size: 90, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .tracking(-2)
+                            .foregroundStyle(.white)
+                            .shadow(color: .black.opacity(0.26), radius: 12, y: 4)
                     }
+                    .padding(.top, 8)
                 }
-                .padding(.top, 92)
 
                 Spacer()
 
@@ -77,21 +80,55 @@ struct LockView: View {
                         XOSNotificationStackList(isLockScreen: true)
                             .padding(.horizontal, 18)
                             .padding(.top, 6)
-                            .padding(.bottom, 12)
+                            .padding(.bottom, 14)
                     }
-                    .frame(maxHeight: 280)
+                    .frame(maxHeight: 300)
                 }
 
-                // Raccourcis bas (personnalisables : lampe, caméra ou rien)
+                // Raccourcis bas (verre fumé XOS)
                 HStack {
                     shortcutButton(for: s.leftShortcut)
                     Spacer()
                     shortcutButton(for: s.rightShortcut)
                 }
-                .padding(.horizontal, 34)
-                .padding(.bottom, 62)
+                .padding(.horizontal, 42)
+                .padding(.bottom, 42)
+
+                // Barre d'accueil discrète façon iOS
+                Capsule()
+                    .fill(Color.white.opacity(0.75))
+                    .frame(width: 134, height: 5)
+                    .padding(.bottom, 10)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .offset(y: min(0, unlockDragY * 0.48))
+            .scaleEffect(1.0 - dragProgress * 0.04)
+            .opacity(1.0 - dragProgress * 0.25)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 12)
+                    .onChanged { v in
+                        guard v.translation.height < 0 else {
+                            unlockDragY = 0
+                            return
+                        }
+                        unlockDragY = v.translation.height
+                    }
+                    .onEnded { v in
+                        let shouldUnlock = v.translation.height < -100 || v.predictedEndTranslation.height < -220
+                        if shouldUnlock {
+                            XOSHaptics.medium()
+                            withAnimation(.spring(response: 0.26, dampingFraction: 0.88)) {
+                                unlockDragY = 0
+                            }
+                            attemptUnlock()
+                        } else {
+                            withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) {
+                                unlockDragY = 0
+                            }
+                        }
+                    }
+            )
 
             // Message d'aide affiché la première fois à côté du Coin X
             if !s.hasSeenCornerUnlockHint {
@@ -107,7 +144,7 @@ struct LockView: View {
                 .padding(.vertical, 7)
                 .xosCard(isDark: true, accent: s.accentColor, corner: 14, sharp: 4, glowIntensity: 0.85)
                 .padding(.trailing, 54)
-                .padding(.bottom, 14)
+                .padding(.bottom, 18)
                 .allowsHitTesting(false)
                 .transition(.opacity.combined(with: .move(edge: .trailing)))
             }
@@ -121,29 +158,42 @@ struct LockView: View {
             Color.clear.frame(width: 54, height: 54)
         case .flashlight:
             Button {
-                s.torchOn.toggle()
+                XOSHaptics.medium()
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
+                    s.torchOn.toggle()
+                }
             } label: {
                 Image(systemName: s.torchOn ? "flashlight.on.fill" : "flashlight.off.fill")
-                    .font(.system(size: 21))
-                    .foregroundStyle(s.torchOn ? .white : .primary)
+                    .font(.system(size: 21, weight: .medium))
+                    .foregroundStyle(s.torchOn ? .white : .white.opacity(0.92))
                     .frame(width: 54, height: 54)
                     .background(
-                        s.torchOn ? AnyShapeStyle(s.accentColor) : AnyShapeStyle(Color.primary.opacity(0.1)),
+                        s.torchOn
+                            ? AnyShapeStyle(s.accentColor)
+                            : AnyShapeStyle(Color.black.opacity(0.38)),
                         in: Circle()
                     )
-                    .overlay(Circle().stroke(Color.primary.opacity(0.16), lineWidth: 1))
+                    .overlay(
+                        Circle().stroke(
+                            s.torchOn ? Color.white.opacity(0.45) : Color.white.opacity(0.22),
+                            lineWidth: 1
+                        )
+                    )
+                    .shadow(color: .black.opacity(0.25), radius: 8, y: 3)
             }
             .buttonStyle(.plain)
         case .camera:
             Button {
+                XOSHaptics.medium()
                 showCameraOverlay = true
             } label: {
                 Image(systemName: "camera.fill")
-                    .font(.system(size: 20))
-                    .foregroundStyle(.primary)
+                    .font(.system(size: 20, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.92))
                     .frame(width: 54, height: 54)
-                    .background(Color.primary.opacity(0.1), in: Circle())
-                    .overlay(Circle().stroke(Color.primary.opacity(0.16), lineWidth: 1))
+                    .background(Color.black.opacity(0.38), in: Circle())
+                    .overlay(Circle().stroke(Color.white.opacity(0.22), lineWidth: 1))
+                    .shadow(color: .black.opacity(0.25), radius: 8, y: 3)
             }
             .buttonStyle(.plain)
         }
@@ -179,7 +229,7 @@ struct LockView: View {
                             passwordInput = ""
                             authError = nil
                             showAuth = false
-                            s.unlock()
+                            finishUnlock()
                         } else {
                             authError = s.t("Mot de passe incorrect", "Incorrect password")
                             passwordInput = ""
@@ -206,7 +256,7 @@ struct LockView: View {
                     if s.checkSecret(code) {
                         authError = nil
                         showAuth = false
-                        s.unlock()
+                        finishUnlock()
                         return true
                     } else {
                         authError = s.t("Code incorrect", "Incorrect passcode")
@@ -250,7 +300,7 @@ struct LockView: View {
 
     private func attemptUnlock() {
         if s.lockType == .none {
-            s.unlock()
+            finishUnlock()
         } else {
             authError = nil
             showAuth = true
@@ -264,6 +314,14 @@ struct LockView: View {
         }
     }
 
+    private func finishUnlock() {
+        lockIconUnlocked = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+            s.unlock()
+            lockIconUnlocked = false
+        }
+    }
+
     private func triggerBiometrics() {
         guard !isBiometricRunning, s.faceIDEnabled, XOSBiometrics.availableType() != .none else { return }
         isBiometricRunning = true
@@ -273,7 +331,7 @@ struct LockView: View {
                 passwordInput = ""
                 authError = nil
                 showAuth = false
-                s.unlock()
+                finishUnlock()
             }
         }
     }
@@ -286,15 +344,9 @@ struct LockView: View {
         XOSFormatters.string(d, format: "HH:mm", localeID: localeID)
     }
 
-    private func weekdayShort(_ d: Date) -> String {
-        XOSFormatters.string(d, format: "EEE", localeID: localeID).lowercased()
-    }
-
-    private func dayNumber(_ d: Date) -> String {
-        XOSFormatters.string(d, format: "d", localeID: localeID)
-    }
-
-    private func monthShort(_ d: Date) -> String {
-        XOSFormatters.string(d, format: "MMM", localeID: localeID).lowercased()
+    private func fullDateText(_ d: Date) -> String {
+        let fmt = s.language == .fr ? "EEEE d MMMM" : "EEEE, MMMM d"
+        let raw = XOSFormatters.string(d, format: fmt, localeID: localeID)
+        return raw.prefix(1).uppercased() + raw.dropFirst()
     }
 }

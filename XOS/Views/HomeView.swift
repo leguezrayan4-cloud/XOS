@@ -54,11 +54,11 @@ struct HomeView: View {
             let pageCount = max(usedPages, usedPages + clampedExtra)
             let safePage = max(0, min(currentPage, pageCount - 1))
 
-            let spacing: CGFloat = cols >= 5 ? 10 : 14
-            let horizontalPadding: CGFloat = 20
-            let rowSpacing: CGFloat = 18
+            let spacing: CGFloat = cols >= 5 ? 10 : (cols == 4 ? 20 : 14)
+            let horizontalPadding: CGFloat = cols == 4 ? 24 : 20
+            let rowSpacing: CGFloat = cols == 4 ? 22 : 18
             let usableWidth = max(120, geo.size.width - horizontalPadding * 2 - spacing * CGFloat(cols - 1))
-            let tileSize = min(84, floor(usableWidth / CGFloat(cols)))
+            let tileSize = min(cols == 4 ? 64 : 84, floor(usableWidth / CGFloat(cols)))
             let cellHeight: CGFloat = tileSize + (s.showAppLabels ? 22 : 6)
 
             VStack(spacing: 0) {
@@ -109,8 +109,7 @@ struct HomeView: View {
                             .tag(pageIndex)
                         }
                     }
-                    .tabViewStyle(.page(indexDisplayMode: pageCount > 1 ? .automatic : .never))
-                    .indexViewStyle(.page(backgroundDisplayMode: .never))
+                    .tabViewStyle(.page(indexDisplayMode: .never))
                     .simultaneousGesture(
                         DragGesture(minimumDistance: 0)
                             .onChanged { value in
@@ -129,6 +128,27 @@ struct HomeView: View {
                                 cancelEditHold()
                             }
                     )
+                }
+
+                // Points de page style iOS au-dessus du dock
+                if pageCount > 1 {
+                    HStack(spacing: 7) {
+                        ForEach(0..<pageCount, id: \.self) { idx in
+                            Circle()
+                                .fill(idx == safePage ? Color.white : Color.white.opacity(0.35))
+                                .frame(width: 7, height: 7)
+                                .onTapGesture {
+                                    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                                        currentPage = idx
+                                    }
+                                }
+                        }
+                    }
+                    .padding(.vertical, 6)
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 8)
+                } else {
+                    Spacer().frame(height: 12)
                 }
 
                 // Dock personnalisable (visible aussi en mode édition)
@@ -1011,8 +1031,10 @@ struct XOSAppIconTile: View {
 
             if showLabel {
                 Text(label)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: 11.5, weight: .medium))
                     .lineLimit(1)
+                    .minimumScaleFactor(0.82)
+                    .frame(width: size + 16)
                     .opacity(0.92)
             }
         }
