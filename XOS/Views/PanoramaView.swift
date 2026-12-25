@@ -34,8 +34,9 @@ struct PanoramaView: View {
                     .ignoresSafeArea()
                     .contentShape(Rectangle())
                     .onTapGesture {
-                        withAnimation(.interactiveSpring(response: 0.3, dampingFraction: 0.88)) {
-                            s.closePano()
+                        XOSHaptics.light()
+                        withAnimation(.spring(response: 0.30, dampingFraction: 0.98)) {
+                            s.goHome()
                         }
                     }
 
@@ -127,12 +128,9 @@ struct PanoramaView: View {
                                             let dy = v.translation.height
                                             let predY = v.predictedEndTranslation.height
                                             if dy < -110 || (dy < -40 && predY < -280) {
-                                                // Fermeture fluide pilotée par la vélocité (aucun délai figé)
-                                                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                                                withAnimation(.interactiveSpring(response: 0.24, dampingFraction: 0.9)) {
-                                                    verticalOffsets[app.id] = -geo.size.height
-                                                }
-                                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+                                                // Fermeture immédiate fluide pilotée par la vélocité (sans délai figé)
+                                                XOSHaptics.medium()
+                                                withAnimation(.interactiveSpring(response: 0.26, dampingFraction: 0.94)) {
                                                     verticalOffsets.removeValue(forKey: app.id)
                                                     s.closeAppCard(app.id)
                                                     if activeIndex >= max(0, s.recentApps.count) {
@@ -183,7 +181,11 @@ struct PanoramaView: View {
             }
         }
         .onAppear {
-            activeIndex = 0
+            if let activeID = s.openAppID, let idx = switcherApps.firstIndex(where: { $0.id == activeID }) {
+                activeIndex = idx
+            } else {
+                activeIndex = 0
+            }
             horizontalDrag = 0
             verticalOffsets.removeAll()
             dragAxis = 0
@@ -418,7 +420,7 @@ struct XCornerTrigger: View {
 
         if (dy < -36 || (dy < -16 && predY < -140)) && abs(dy) >= abs(dx) * 1.1 {
             XOSHaptics.light()
-            withAnimation(.interactiveSpring(response: 0.32, dampingFraction: 0.86)) {
+            withAnimation(.spring(response: 0.30, dampingFraction: 0.98)) {
                 s.goHome()
             }
         } else if (abs(dx) > 36 || (abs(dx) > 16 && abs(predX) > 140)) && abs(dx) >= abs(dy) * 1.15 {

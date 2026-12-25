@@ -252,7 +252,10 @@ struct HomeView: View {
                         Button {
                             cancelEditHold()
                             XOSHaptics.light()
-                            withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
+                            if let exactRect = s.iconFrames["grid:\(globalSlot)"] {
+                                s.lastTappedIconFrames[app.id] = exactRect
+                            }
+                            withAnimation(.spring(response: 0.30, dampingFraction: 0.98)) {
                                 s.openApp(app.id)
                             }
                         } label: {
@@ -279,18 +282,20 @@ struct HomeView: View {
                                     Color.clear
                                         .onAppear {
                                             if exact.midX >= -20 && exact.midX <= UIScreen.main.bounds.width + 20 {
+                                                s.iconFrames["grid:\(globalSlot)"] = exact
                                                 s.iconFrames[app.id] = exact
                                             }
                                         }
                                         .onChange(of: exact) { rect in
                                             if rect.midX >= -20 && rect.midX <= UIScreen.main.bounds.width + 20 {
+                                                s.iconFrames["grid:\(globalSlot)"] = rect
                                                 s.iconFrames[app.id] = rect
                                             }
                                         }
                                 }
                             )
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(XOSIconPressButtonStyle())
                     } else {
                         Color.clear
                             .frame(width: tileSize, height: cellHeight)
@@ -707,7 +712,10 @@ struct HomeView: View {
                                 showDockPicker = true
                             } else {
                                 XOSHaptics.light()
-                                withAnimation(.spring(response: 0.36, dampingFraction: 0.88)) {
+                                if let dockRect = s.iconFrames["dock:\(idx)"] {
+                                    s.lastTappedIconFrames[app.id] = dockRect
+                                }
+                                withAnimation(.spring(response: 0.30, dampingFraction: 0.98)) {
                                     s.openApp(app.id)
                                 }
                             }
@@ -736,15 +744,21 @@ struct HomeView: View {
                                     let f = ig.frame(in: .named("XOSRootSpace"))
                                     Color.clear
                                         .onAppear {
-                                            if f.width > 10 && s.iconFrames[app.id] != f { s.iconFrames[app.id] = f }
+                                            if f.width > 10 {
+                                                s.iconFrames["dock:\(idx)"] = f
+                                                if s.iconFrames[app.id] == nil { s.iconFrames[app.id] = f }
+                                            }
                                         }
                                         .onChange(of: f) { rect in
-                                            if rect.width > 10 && s.iconFrames[app.id] != rect { s.iconFrames[app.id] = rect }
+                                            if rect.width > 10 {
+                                                s.iconFrames["dock:\(idx)"] = rect
+                                                if s.iconFrames[app.id] == nil { s.iconFrames[app.id] = rect }
+                                            }
                                         }
                                 }
                             )
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(XOSIconPressButtonStyle())
                         .frame(maxWidth: .infinity)
                         .modifier(DockEditDragDropModifier(enabled: s.isHomeEditing, dockIndex: idx) { fromIdx, toIdx in
                             s.swapDockSlots(fromIdx, toIdx)
@@ -1240,5 +1254,16 @@ private struct DockEditDragDropModifier: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+
+/// Effet d'appui tactile sur les icônes de l'Accueil et du Dock (façon iOS)
+struct XOSIconPressButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.88 : 1.0)
+            .opacity(configuration.isPressed ? 0.90 : 1.0)
+            .animation(.spring(response: 0.16, dampingFraction: 0.92), value: configuration.isPressed)
     }
 }

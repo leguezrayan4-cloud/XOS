@@ -44,15 +44,22 @@ struct RootView: View {
                         HomeView()
                             .padding(.top, 38)
                             .opacity(s.openAppID == nil ? 1 : 0.0)
-                            .scaleEffect(s.openAppID == nil ? 1.0 : 0.90)
-                            .transition(.scale(scale: 0.80).combined(with: .opacity))
+                            .scaleEffect(s.openAppID == nil ? 1.0 : 0.92)
+                            .transition(.scale(scale: 0.88).combined(with: .opacity))
                             .allowsHitTesting(s.openAppID == nil && !s.showPano && !s.showCC && !s.showNC)
                             .zIndex(0)
+
+                        // Assombrissement progressif de l'Accueil quand une app s'ouvre
+                        Color.black
+                            .opacity(s.openAppID == nil ? 0.0 : 0.35)
+                            .ignoresSafeArea()
+                            .allowsHitTesting(false)
+                            .zIndex(0.5)
 
                         // Apps ouvertes avec animation de zoom depuis l'icône d'origine
                         ForEach(aliveAppIDs, id: \.self) { appID in
                             let isActive = s.openAppID == appID
-                            let origin = s.iconFrames[appID]
+                            let origin = s.lastTappedIconFrames[appID] ?? s.iconFrames[appID]
                             let hasOrigin = origin != nil && (origin?.width ?? 0) > 10
                             let closedScaleX: CGFloat = {
                                 guard hasOrigin, let r = origin else { return 0.86 }
@@ -123,12 +130,12 @@ struct RootView: View {
                         if s.showPano {
                             ZStack {
                                 XOSWallpaperBackground(isLockScreen: false)
-                                    .blur(radius: 16)
-                                    .scaleEffect(1.06)
+                                    .blur(radius: 26)
+                                    .scaleEffect(1.08)
                                     .ignoresSafeArea()
                                 PanoramaView()
                             }
-                            .transition(.opacity.combined(with: .scale(scale: 0.97)))
+                            .transition(.opacity.combined(with: .scale(scale: 0.96)))
                             .zIndex(20)
                         }
 
@@ -226,8 +233,8 @@ struct RootView: View {
         .ignoresSafeArea()
         .animation(.spring(response: 0.42, dampingFraction: 0.86), value: s.setupDone)
         .animation(.spring(response: 0.28, dampingFraction: 0.90), value: s.isUnlocked)
-        .animation(.spring(response: 0.36, dampingFraction: 0.88), value: s.openAppID)
-        .animation(.spring(response: 0.3, dampingFraction: 0.88), value: s.showPano)
+        .animation(.spring(response: 0.30, dampingFraction: 0.98), value: s.openAppID)
+        .animation(.spring(response: 0.28, dampingFraction: 0.95), value: s.showPano)
         .animation(.spring(response: 0.28, dampingFraction: 0.9), value: s.showCC)
         .animation(.spring(response: 0.28, dampingFraction: 0.9), value: s.showNC)
         .animation(.spring(response: 0.42, dampingFraction: 0.82), value: s.activeBanner?.id)
