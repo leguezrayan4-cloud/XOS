@@ -273,6 +273,7 @@ final class XOSState: ObservableObject {
     @Published var navBarColorMode: XOSNavBarColorMode = .adaptive
     @Published var navBarCustomHex: String = "38bdf8"
     @Published var adaptForIOS: Bool = true
+    @Published var controlStyle: XOSControlStyle = .smokedGlass
     @Published var isHomeEditing: Bool = false
     @Published var openAppID: String? = nil
     @Published var recentApps: [String] = []
@@ -499,6 +500,7 @@ final class XOSState: ObservableObject {
         navBarColorMode = XOSNavBarColorMode(rawValue: d.string(forKey: "xos_navbar_color_mode") ?? "adaptive") ?? .adaptive
         if let nch = d.string(forKey: "xos_navbar_custom_hex") { navBarCustomHex = nch }
         adaptForIOS = d.object(forKey: "xos_adapt_for_ios") as? Bool ?? true
+        controlStyle = XOSControlStyle(rawValue: d.string(forKey: "xos_control_style") ?? "smokedGlass") ?? .smokedGlass
         homeEngine.loadSavedOrder()
         useCustomAccent = d.bool(forKey: "xos_use_custom_accent")
         if let cah = d.string(forKey: "xos_custom_accent_hex") { customAccentHex = cah }
@@ -799,6 +801,11 @@ final class XOSState: ObservableObject {
         case .custom:
             return Color(hex: navBarCustomHex)
         }
+    }
+
+    func setControlStyle(_ style: XOSControlStyle) {
+        controlStyle = style
+        UserDefaults.standard.set(style.rawValue, forKey: "xos_control_style")
     }
 
     func setNavBarStyle(_ style: XOSNavBarStyle) {
