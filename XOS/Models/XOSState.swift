@@ -266,12 +266,17 @@ final class XOSState: ObservableObject {
     @Published var unlockRequestID: Int = 0
     @Published var hasSeenCornerUnlockHint: Bool = false
     @Published var faceIDEnabled: Bool = true
+    @Published var navBarStyle: XOSNavBarStyle = .notched
+    @Published var navNotchShape: XOSNavNotchShape = .dot
+    @Published var navBarColorMode: XOSNavBarColorMode = .adaptive
+    @Published var navBarCustomHex: String = "38bdf8"
+    @Published var adaptForIOS: Bool = true
     @Published var isHomeEditing: Bool = false
     @Published var openAppID: String? = nil
     @Published var recentApps: [String] = []
     @Published var showPano: Bool = false
     @Published var panoramaOrientation: XOSPanoramaOrientation = .vertical
-    @Published var panoramaReleaseMode: XOSPanoramaReleaseMode = .inertia
+    @Published var panoramaReleaseMode: XOSPanoramaReleaseMode = .immediate
     @Published var panoramaRevealEnabled: Bool = true
     @Published var panoramaFadeDuration: Double = 0.28
     @Published var panoramaRevealInterval: Double = 0.48
@@ -293,29 +298,9 @@ final class XOSState: ObservableObject {
     @Published var volume: Double = 0.7
     @Published var wifiOn: Bool = true
     @Published var fiveGOn: Bool = true
-    @Published var connectedWiFiNetwork: String? = "XOS_Home_5G"
-    @Published var knownWiFiNetworks: [String] = ["XOS_Home_5G", "XOS_Home_2.4G"]
-
-    /// Vrai si le navigateur simulé a accès au réseau (Wi-Fi connecté ou 5G active, hors Mode Avion).
-    var hasInternetConnection: Bool {
-        guard !airplaneOn else { return false }
-        if wifiOn && connectedWiFiNetwork != nil { return true }
-        if fiveGOn { return true }
-        return false
-    }
     @Published var btOn: Bool = true
     @Published var airplaneOn: Bool = false
-    @Published var hotspotOn: Bool = false
-    @Published var vpnOn: Bool = false
     @Published var focusOn: Bool = false
-
-    // Profil utilisateur local (modifiable dans Réglages)
-    @Published var profileName: String = "Utilisateur XOS"
-    @Published var profileSubtitle: String = "Compte XOS"
-    @Published var profileAvatarData: Data? = nil
-
-    // Dock personnalisable (prêt pour l'étape HomeView / SetupView)
-    @Published var dockAppIDs: [String] = ["browser", "camera", "photos", "settings"]
     @Published var rotationLocked: Bool = false
     @Published var enabledCCTiles: [XOSCCTile] = [.wifi, .fiveG, .bluetooth, .airplane, .torch, .darkMode, .focus, .rotation]
 
@@ -390,16 +375,8 @@ final class XOSState: ObservableObject {
     @Published var notifHapticsEnabled: Bool = true
     @Published var notifHideContentLocked: Bool = true
 
-    // Boîte faible vers la vue racine isolée de chaque app (jamais de fuite mémoire)
-    final class WeakViewBox {
-        weak var view: UIView?
-        init(_ view: UIView) { self.view = view }
-    }
-
     // Cache mémoire des captures d'écran exactes des apps (sélecteur fluide 60/120fps)
     var appSnapshots: [String: UIImage] = [:]
-    // Registre des vues hôtes non transformées (sans Coin X, sans barre de statut, sans bordures noires)
-    var appHostViews: [String: WeakViewBox] = [:]
     // Cache mémoire des photos / fonds d'écran (évite de relire le disque à chaque image)
     private let photoImageCache = NSCache<NSString, UIImage>()
 
@@ -487,6 +464,11 @@ final class XOSState: ObservableObject {
         wallpaperBlur = d.object(forKey: "xos_wp_blur") as? Double ?? 0.0
         hasSeenCornerUnlockHint = d.bool(forKey: "xos_seen_corner_hint")
         faceIDEnabled = d.object(forKey: "xos_faceid_enabled") as? Bool ?? true
+        navBarStyle = XOSNavBarStyle(rawValue: d.string(forKey: "xos_navbar_style") ?? "notched") ?? .notched
+        navNotchShape = XOSNavNotchShape(rawValue: d.string(forKey: "xos_nav_notch_shape") ?? "dot") ?? .dot
+        navBarColorMode = XOSNavBarColorMode(rawValue: d.string(forKey: "xos_navbar_color_mode") ?? "adaptive") ?? .adaptive
+        if let nch = d.string(forKey: "xos_navbar_custom_hex") { navBarCustomHex = nch }
+        adaptForIOS = d.object(forKey: "xos_adapt_for_ios") as? Bool ?? true
         homeEngine.loadSavedOrder()
         useCustomAccent = d.bool(forKey: "xos_use_custom_accent")
         if let cah = d.string(forKey: "xos_custom_accent_hex") { customAccentHex = cah }
@@ -512,7 +494,7 @@ final class XOSState: ObservableObject {
             storeApps = XOSState.defaultStoreCatalog()
         }
         panoramaOrientation = XOSPanoramaOrientation(rawValue: d.string(forKey: "xos_pano_orientation") ?? "vertical") ?? .vertical
-        panoramaReleaseMode = .inertia
+        panoramaReleaseMode = XOSPanoramaReleaseMode(rawValue: d.string(forKey: "xos_pano_release") ?? "immediate") ?? .immediate
         panoramaRevealEnabled = d.object(forKey: "xos_pano_reveal_enabled") as? Bool ?? true
         let savedFade = d.object(forKey: "xos_pano_fade") as? Double
         panoramaFadeDuration = min(1.0, max(0.08, savedFade ?? 0.28))
@@ -563,25 +545,6 @@ final class XOSState: ObservableObject {
         notifBadgesEnabled = d.object(forKey: "xos_notif_badges") as? Bool ?? true
         notifHapticsEnabled = d.object(forKey: "xos_notif_haptics") as? Bool ?? true
         notifHideContentLocked = d.object(forKey: "xos_notif_hide_locked") as? Bool ?? true
-        hotspotOn = d.bool(forKey: "xos_hotspot_on")
-        if d.object(forKey: "xos_wifi_connected") != nil {
-            let savedNet = d.string(forKey: "xos_wifi_connected") ?? ""
-            connectedWiFiNetwork = savedNet.isEmpty ? nil : savedNet
-        }
-        if let savedKnown = d.stringArray(forKey: "xos_wifi_known"), !savedKnown.isEmpty {
-            knownWiFiNetworks = savedKnown
-        }
-        vpnOn = d.bool(forKey: "xos_vpn_on")
-        if let pn = d.string(forKey: "xos_profile_name"), !pn.trimmingCharacters(in: .whitespaces).isEmpty {
-            profileName = pn
-        }
-        if let ps = d.string(forKey: "xos_profile_subtitle"), !ps.trimmingCharacters(in: .whitespaces).isEmpty {
-            profileSubtitle = ps
-        }
-        profileAvatarData = d.data(forKey: "xos_profile_avatar")
-        if let savedDock = d.stringArray(forKey: "xos_dock_ids"), !savedDock.isEmpty {
-            dockAppIDs = Array(savedDock.prefix(4))
-        }
         if let chData = d.data(forKey: "xos_calc_history"),
            let ch = try? JSONDecoder().decode([XOSCalcHistoryItem].self, from: chData) {
             calcHistory = ch
@@ -633,33 +596,21 @@ final class XOSState: ObservableObject {
         isUnlocked = false
     }
 
-    func registerAppHostView(_ view: UIView, for appID: String) {
-        appHostViews[appID] = WeakViewBox(view)
-    }
-
-    func unregisterAppHostView(for appID: String) {
-        appHostViews.removeValue(forKey: appID)
-    }
-
-    /// Capture uniquement la vue hôte isolée de l'app (plein écran, sans transformation, sans Coin X ni barre de statut).
     func captureCurrentAppSnapshot() {
         guard let active = openAppID, active != "camera" else { return }
-        guard let hostView = appHostViews[active]?.view,
-              hostView.window != nil,
-              hostView.bounds.width > 10,
-              hostView.bounds.height > 10 else { return }
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let window = scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? scenes.flatMap(\.windows).first else { return }
         let format = UIGraphicsImageRendererFormat()
-        format.scale = min(UIScreen.main.scale, 2.0)
+        format.scale = 1.0
         format.opaque = true
-        let renderer = UIGraphicsImageRenderer(bounds: hostView.bounds, format: format)
+        let renderer = UIGraphicsImageRenderer(bounds: window.bounds, format: format)
         let img = renderer.image { _ in
-            hostView.drawHierarchy(in: hostView.bounds, afterScreenUpdates: false)
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
         }
         appSnapshots[active] = img
     }
 
     func openApp(_ id: String) {
-        lastAppOpenedAt = Date()
         if openAppID != id {
             captureCurrentAppSnapshot()
         }
@@ -673,9 +624,6 @@ final class XOSState: ObservableObject {
         openAppID = id
         markAppNotificationsRead(id)
     }
-
-    /// Moment de la dernière ouverture d'app (sert à ignorer le glissement qui a suivi le tap)
-    var lastAppOpenedAt: Date = .distantPast
 
     func goHome() {
         captureCurrentAppSnapshot()
@@ -699,7 +647,6 @@ final class XOSState: ObservableObject {
 
     func closeAppCard(_ id: String) {
         appSnapshots.removeValue(forKey: id)
-        appHostViews.removeValue(forKey: id)
         recentApps.removeAll { $0 == id }
         if openAppID == id {
             openAppID = nil
@@ -711,7 +658,6 @@ final class XOSState: ObservableObject {
 
     func closeAllApps() {
         appSnapshots.removeAll()
-        appHostViews.removeAll()
         recentApps.removeAll()
         openAppID = nil
         showPano = false
@@ -776,6 +722,45 @@ final class XOSState: ObservableObject {
     func setFaceIDEnabled(_ enabled: Bool) {
         faceIDEnabled = enabled
         UserDefaults.standard.set(enabled, forKey: "xos_faceid_enabled")
+    }
+
+    var navBarColor: Color {
+        switch navBarColorMode {
+        case .accent:
+            return accentColor
+        case .adaptive:
+            return (isDark || !isUnlocked || openAppID == nil) ? .white : .black
+        case .custom:
+            return Color(hex: navBarCustomHex)
+        }
+    }
+
+    func setNavBarStyle(_ style: XOSNavBarStyle) {
+        navBarStyle = style
+        UserDefaults.standard.set(style.rawValue, forKey: "xos_navbar_style")
+    }
+
+    func setNavNotchShape(_ shape: XOSNavNotchShape) {
+        navNotchShape = shape
+        UserDefaults.standard.set(shape.rawValue, forKey: "xos_nav_notch_shape")
+    }
+
+    func setNavBarColorMode(_ mode: XOSNavBarColorMode) {
+        navBarColorMode = mode
+        UserDefaults.standard.set(mode.rawValue, forKey: "xos_navbar_color_mode")
+    }
+
+    func setNavBarCustomColor(_ color: Color) {
+        let hex = color.toHex()
+        navBarCustomHex = hex
+        UserDefaults.standard.set(hex, forKey: "xos_navbar_custom_hex")
+        navBarColorMode = .custom
+        UserDefaults.standard.set(XOSNavBarColorMode.custom.rawValue, forKey: "xos_navbar_color_mode")
+    }
+
+    func setAdaptForIOS(_ enabled: Bool) {
+        adaptForIOS = enabled
+        UserDefaults.standard.set(enabled, forKey: "xos_adapt_for_ios")
     }
 
     func setHomeWidgetSize(_ size: XOSWidgetSize) {
@@ -1332,15 +1317,11 @@ final class XOSState: ObservableObject {
     }
 
     // MARK: - Grille libre avec trous, décalage intelligent, historique & sauvegardes
-    /// Identifiants des widgets placés dans la grille (ils occupent une case, comme les apps)
-    static let widgetSlotTokens = ["w:clock", "w:battery", "w:timer"]
-
     private static func normalizeSlots(_ raw: [String?]) -> [String?] {
         let validIDs = Set(xBaseApps.map(\.id))
-        let widgetIDs = Set(widgetSlotTokens)
         var seen = Set<String>()
         var result: [String?] = raw.map { entry in
-            guard let id = entry, validIDs.contains(id) || widgetIDs.contains(id), !seen.contains(id) else {
+            guard let id = entry, validIDs.contains(id), !seen.contains(id) else {
                 return nil
             }
             seen.insert(id)
@@ -1354,15 +1335,6 @@ final class XOSState: ObservableObject {
             }
             seen.insert(app.id)
         }
-        // Widgets absents (ancienne disposition) : ajoutés une fois, puis déplaçables
-        for token in widgetSlotTokens where !seen.contains(token) {
-            if let hole = result.firstIndex(where: { $0 == nil }) {
-                result[hole] = token
-            } else {
-                result.append(token)
-            }
-            seen.insert(token)
-        }
         return result
     }
 
@@ -1375,7 +1347,7 @@ final class XOSState: ObservableObject {
         if let data = try? JSONEncoder().encode(trimmed) {
             UserDefaults.standard.set(data, forKey: "xos_home_slots")
         }
-        appOrder = homeSlots.compactMap { $0 }.filter { !$0.hasPrefix("w:") }
+        appOrder = homeSlots.compactMap { $0 }
         UserDefaults.standard.set(appOrder, forKey: "xos_app_order")
     }
 
@@ -1779,103 +1751,7 @@ final class XOSState: ObservableObject {
         }
         storeLastChecked = Date()
     }
-
-    // MARK: - Profil local, réseau & Dock personnalisable
-    func setHotspot(_ on: Bool) {
-        hotspotOn = on
-        UserDefaults.standard.set(on, forKey: "xos_hotspot_on")
-    }
-
-    func setVPN(_ on: Bool) {
-        vpnOn = on
-        UserDefaults.standard.set(on, forKey: "xos_vpn_on")
-    }
-
-    func setProfile(name: String, subtitle: String) {
-        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let cleanSub = subtitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        profileName = cleanName.isEmpty ? "Utilisateur XOS" : cleanName
-        profileSubtitle = cleanSub.isEmpty ? "Compte XOS" : cleanSub
-        UserDefaults.standard.set(profileName, forKey: "xos_profile_name")
-        UserDefaults.standard.set(profileSubtitle, forKey: "xos_profile_subtitle")
-    }
-
-    func setProfileAvatar(_ data: Data?) {
-        profileAvatarData = data
-        if let data {
-            UserDefaults.standard.set(data, forKey: "xos_profile_avatar")
-        } else {
-            UserDefaults.standard.removeObject(forKey: "xos_profile_avatar")
-        }
-    }
-
-    func setDockAppIDs(_ ids: [String]) {
-        let unique = ids.reduce(into: [String]()) { acc, id in
-            if !acc.contains(id) { acc.append(id) }
-        }
-        dockAppIDs = Array(unique.prefix(4))
-        UserDefaults.standard.set(dockAppIDs, forKey: "xos_dock_ids")
-    }
-
-    func swapDockSlots(_ a: Int, _ b: Int) {
-        guard dockAppIDs.indices.contains(a), dockAppIDs.indices.contains(b), a != b else { return }
-        var copy = dockAppIDs
-        copy.swapAt(a, b)
-        setDockAppIDs(copy)
-    }
-
-    func placeAppInDock(fromHomeSlot slot: Int, toDockIndex dockIdx: Int) {
-        guard homeSlots.indices.contains(slot), let draggedID = homeSlots[slot] else { return }
-        var copyDock = dockAppIDs
-        if let existingIdx = copyDock.firstIndex(of: draggedID) {
-            if dockIdx < copyDock.count {
-                copyDock.swapAt(existingIdx, dockIdx)
-                setDockAppIDs(copyDock)
-            }
-            return
-        }
-        if dockIdx < copyDock.count {
-            let displaced = copyDock[dockIdx]
-            copyDock[dockIdx] = draggedID
-            setDockAppIDs(copyDock)
-            var slots = homeSlots
-            slots[slot] = displaced
-            homeSlots = slots
-            UserDefaults.standard.set(slots.map { $0 ?? "" }, forKey: "xos_home_slots")
-        } else if copyDock.count < 4 {
-            copyDock.append(draggedID)
-            setDockAppIDs(copyDock)
-        }
-    }
-
-
-    func connectWiFi(_ network: String) {
-        wifiOn = true
-        connectedWiFiNetwork = network
-        if !knownWiFiNetworks.contains(network) {
-            knownWiFiNetworks.insert(network, at: 0)
-        }
-        UserDefaults.standard.set(network, forKey: "xos_wifi_connected")
-        UserDefaults.standard.set(knownWiFiNetworks, forKey: "xos_wifi_known")
-    }
-
-    func disconnectWiFi() {
-        connectedWiFiNetwork = nil
-        UserDefaults.standard.set("", forKey: "xos_wifi_connected")
-    }
-
-    func forgetWiFi(_ network: String) {
-        knownWiFiNetworks.removeAll { $0 == network }
-        if connectedWiFiNetwork == network {
-            connectedWiFiNetwork = nil
-            UserDefaults.standard.set("", forKey: "xos_wifi_connected")
-        }
-        UserDefaults.standard.set(knownWiFiNetworks, forKey: "xos_wifi_known")
-    }
-
 }
-
-
 
 extension Color {
     init(hex: String) {

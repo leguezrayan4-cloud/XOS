@@ -79,14 +79,6 @@ enum XOSBiometrics {
             DispatchQueue.main.async { completion(false) }
             return
         }
-        // Protection anti-crash TCC : ne lance jamais Face ID sans NSFaceIDUsageDescription
-        if ctx.biometryType == .faceID {
-            let desc = Bundle.main.object(forInfoDictionaryKey: "NSFaceIDUsageDescription") as? String ?? ""
-            guard !desc.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                DispatchQueue.main.async { completion(false) }
-                return
-            }
-        }
         ctx.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: reason) { success, _ in
             DispatchQueue.main.async {
                 completion(success)
@@ -118,4 +110,31 @@ enum XOSHaptics {
     static func lockSound() {
         AudioServicesPlaySystemSound(1100)
     }
+}
+
+
+/// Styles de la barre de navigation XOS en bas de l'écran
+enum XOSNavBarStyle: String, CaseIterable, Identifiable {
+    case notched    // Barre coupée par une forme au centre (défaut)
+    case segmented  // 3 traits horizontaux avec des trous
+    case arc        // Petit arc de cercle courbé façon iOS
+    var id: String { rawValue }
+}
+
+/// Forme centrale de la barre à encoche
+enum XOSNavNotchShape: String, CaseIterable, Identifiable {
+    case dot
+    case square
+    case diamond
+    case pill
+    case star
+    var id: String { rawValue }
+}
+
+/// Mode de couleur de la barre de navigation
+enum XOSNavBarColorMode: String, CaseIterable, Identifiable {
+    case accent
+    case adaptive
+    case custom
+    var id: String { rawValue }
 }
