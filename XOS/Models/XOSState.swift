@@ -360,6 +360,7 @@ final class XOSState: ObservableObject {
 
     // X Store (catalogue local de démonstration — prêt pour futur serveur)
     @Published var storeApps: [XOSStoreApp] = []
+    @Published var installingProgress: [String: Double] = [:]
     @Published var storeLastChecked: Date? = nil
 
     // Photos XOS (galerie locale)
@@ -513,6 +514,14 @@ final class XOSState: ObservableObject {
             storeApps = st
         } else {
             storeApps = XOSState.defaultStoreCatalog()
+        }
+        // Ajoute les apps X Store déjà installées sur l'écran d'accueil si absentes
+        for stApp in storeApps where stApp.isInstalled && !homeSlots.contains(stApp.id) {
+            if let hole = homeSlots.firstIndex(where: { $0 == nil }) {
+                homeSlots[hole] = stApp.id
+            } else {
+                homeSlots.append(stApp.id)
+            }
         }
         panoramaOrientation = XOSPanoramaOrientation(rawValue: d.string(forKey: "xos_pano_orientation") ?? "vertical") ?? .vertical
         panoramaReleaseMode = .inertia
@@ -1379,7 +1388,7 @@ final class XOSState: ObservableObject {
 
     // MARK: - Grille libre avec trous, décalage intelligent, historique & sauvegardes
     private static func normalizeSlots(_ raw: [String?]) -> [String?] {
-        let validIDs = Set(xBaseApps.map(\.id))
+        let validIDs = Set(xBaseApps.map(\.id) + defaultStoreCatalog().map(\.id))
         var seen = Set<String>()
         var result: [String?] = raw.map { entry in
             guard let id = entry, validIDs.contains(id), !seen.contains(id) else {
@@ -1759,10 +1768,83 @@ final class XOSState: ObservableObject {
         }
     }
 
+    func isStoreApp(_ id: String) -> Bool {
+        id.hasPrefix("store_")
+    }
+
+    var allAvailableApps: [XOSAppItem] {
+        let extras: [XOSAppItem] = storeApps
+            .filter { $0.isInstalled || installingProgress[$0.id] != nil }
+            .map {
+                XOSAppItem(
+                    id: $0.id,
+                    nameFr: $0.name,
+                    nameEn: $0.name,
+                    symbol: $0.symbol,
+                    c1: $0.c1,
+                    c2: $0.c2
+                )
+            }
+        return xBaseApps + extras
+    }
+
+    func beginInstallStoreApp(_ id: String) {
+        guard hasInternetConnection else { return }
+        guard let idx = storeApps.firstIndex(where: { $0.id == id }) else { return }
+        guard installingProgress[id] == nil else { return }
+        let appName = storeApps[idx].name
+        let appSymbol = storeApps[idx].symbol
+
+        // Ajoute immédiatement l'icône sur l'Écran d'accueil
+        if !homeSlots.contains(id) {
+            if let hole = homeSlots.firstIndex(where: { $0 == nil }) {
+                homeSlots[hole] = id
+            } else {
+                homeSlots.append(id)
+            }
+            persistHomeSlots()
+        }
+
+        installingProgress[id] = 0.08
+        let steps: [(Double, Double)] = [
+            (0.45, 0.28),
+            (0.95, 0.56),
+            (1.45, 0.82),
+            (1.95, 1.00)
+        ]
+        for (delay, value) in steps {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self, self.installingProgress[id] != nil else { return }
+                if value >= 1.0 {
+                    self.installingProgress.removeValue(forKey: id)
+                    self.installStoreApp(id)
+                    XOSHaptics.medium()
+                    self.showXOSNotification(
+                        title: appName,
+                        message: self.t("Application installée sur l’écran d’accueil.", "App installed on your Home screen."),
+                        symbol: appSymbol,
+                        appID: id,
+                        haptic: true
+                    )
+                } else {
+                    self.installingProgress[id] = value
+                }
+            }
+        }
+    }
+
     func installStoreApp(_ id: String) {
         guard let idx = storeApps.firstIndex(where: { $0.id == id }) else { return }
         storeApps[idx].isInstalled = true
         storeApps[idx].currentVersion = storeApps[idx].latestVersion
+        if !homeSlots.contains(id) {
+            if let hole = homeSlots.firstIndex(where: { $0 == nil }) {
+                homeSlots[hole] = id
+            } else {
+                homeSlots.append(id)
+            }
+            persistHomeSlots()
+        }
         persistStoreApps()
     }
 
@@ -1770,6 +1852,26 @@ final class XOSState: ObservableObject {
         for i in storeApps.indices where ids.contains(storeApps[i].id) {
             storeApps[i].isInstalled = false
         }
+        for id in ids {
+            installingProgress.removeValue(forKey: id)
+            for slotIdx in homeSlots.indices where homeSlots[slotIdx] == id {
+                homeSlots[slotIdx] = nil
+            }
+            recentApps.removeAll { $0 == id }
+            if openAppID == id {
+                openAppID = nil
+            }
+        }
+        let cleanedDock = dockAppIDs.filter { !ids.contains($0) }
+        if cleanedDock.count != dockAppIDs.count {
+            let replacement = xBaseApps.map(\.id).filter { !cleanedDock.contains($0) }
+            var nextDock = cleanedDock
+            for r in replacement where nextDock.count < 4 {
+                nextDock.append(r)
+            }
+            setDockAppIDs(nextDock)
+        }
+        persistHomeSlots()
         persistStoreApps()
     }
 
