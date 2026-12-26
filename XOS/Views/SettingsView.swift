@@ -1189,34 +1189,56 @@ struct SettingsView: View {
     }
 
     private func motionSegmentButton(_ profile: XOSMotionProfile, label: String) -> some View {
-        let selected = motion.profile == profile
+        let selected: Bool = motion.profile == profile
+        let isDark: Bool = s.isDark
         let shape = XOSAsymmetricShape(corner: 12, sharp: 3)
+
+        let textColor: Color = selected
+            ? .white
+            : (isDark ? Color.white.opacity(0.68) : Color.black.opacity(0.68))
+
+        let fillColor: Color
+        if selected {
+            fillColor = s.accentColor.opacity(isDark ? 0.32 : 0.88)
+        } else {
+            fillColor = isDark ? Color.white.opacity(0.06) : Color.black.opacity(0.06)
+        }
+
+        let strokeColor: Color
+        if selected {
+            strokeColor = s.accentColor
+        } else {
+            strokeColor = isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.12)
+        }
+        let strokeWidth: CGFloat = selected ? 1.2 : 0.8
+
+        let previewAnim: Animation
+        switch profile {
+        case .fluid:
+            previewAnim = .spring(response: 0.32, dampingFraction: 0.82)
+        case .snappy:
+            previewAnim = .spring(response: 0.18, dampingFraction: 0.94)
+        case .reduced:
+            previewAnim = .easeOut(duration: 0.12)
+        }
+
         return Button {
             motion.profile = profile
             XOSHaptics.select()
-            withAnimation(profile == .fluid ? .spring(response: 0.32, dampingFraction: 0.82)
-                          : profile == .snappy ? .spring(response: 0.18, dampingFraction: 0.94)
-                          : .easeOut(duration: 0.12)) {
+            withAnimation(previewAnim) {
                 motionDemoPulse.toggle()
             }
         } label: {
             Text(label)
                 .font(.system(size: 11, weight: .bold))
                 .tracking(0.8)
-                .foregroundStyle(selected ? Color.white : (s.isDark ? Color.white.opacity(0.68) : Color.black.opacity(0.68)))
+                .foregroundStyle(textColor)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 9)
                 .background(
                     shape
-                        .fill(selected
-                              ? s.accentColor.opacity(s.isDark ? 0.32 : 0.88)
-                              : (s.isDark ? Color.white.opacity(0.06) : Color.black.opacity(0.06)))
-                        .overlay(
-                            shape.stroke(selected
-                                         ? s.accentColor
-                                         : (s.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.12)),
-                                         lineWidth: selected ? 1.2 : 0.8)
-                        )
+                        .fill(fillColor)
+                        .overlay(shape.stroke(strokeColor, lineWidth: strokeWidth))
                 )
         }
         .buttonStyle(.plain)
