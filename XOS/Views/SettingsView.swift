@@ -221,6 +221,7 @@ struct SettingsView: View {
             wifiSubPage
         case .display:
             livePreviewCard
+            obsidianStyleCard
             appearanceCard
             wallpaperCard
         case .home:
@@ -316,6 +317,7 @@ struct SettingsView: View {
             if matchesAny(["Fond", "Wallpaper", "Dégradé", "Photo", "Flou"]) { wallpaperCard }
             if matchesAny(["Accueil", "Home", "Icône", "Grille", "Dock"]) { homeScreenCard }
             if matchesAny(["Barre", "Bar", "Navigation", "Encoche", "Notch", "Arc", "Segment", "Couleur", "iOS", "Adaptation"]) { navBarCard }
+            if matchesAny(["Obsidian", "Titanium", "Cyber", "Ember", "Verre", "Style", "Thème", "Theme", "A2", "A3", "A4"]) { obsidianStyleCard }
             if matchesAny(["Interrupteur", "Toggle", "Curseur", "Slider", "Style", "Contrôle", "Control", "Verre", "Bloc"]) { controlStyleCard }
             if matchesAny(["Clavier", "Keyboard", "Touche", "AZERTY", "Néon", "Neon"]) { keyboardStyleCard }
             if matchesAny(["Verrouillage", "Lock", "Code", "Face ID", "Raccourci"]) { lockScreenCard }
@@ -1103,6 +1105,97 @@ struct SettingsView: View {
                 }
             }
         }
+    }
+
+    // MARK: - Sous-style global Obsidian Glass (A2 / A3 défaut / A4)
+    private var obsidianStyleCard: some View {
+        settingsCard(title: s.t("Style Obsidian Glass", "Obsidian Glass style"), icon: "sparkles.rectangle.stack.fill") {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(s.t("Appliqué à toutes les cartes et apps de XOS", "Applied to all cards and apps across XOS"))
+                    .font(.caption2)
+                    .foregroundStyle(Color.secondary)
+
+                VStack(spacing: 8) {
+                    obsidianOptionRow(
+                        style: .titaniumFrost,
+                        code: "A3",
+                        title: s.t("Titanium Frost (défaut)", "Titanium Frost (default)"),
+                        subtitle: s.t("Ardoise givrée, reflet platine et bleu acier", "Frosted slate, platinum sheen and steel blue"),
+                        swatch: Color(hex: "7ea2be")
+                    )
+                    obsidianOptionRow(
+                        style: .cyberEdge,
+                        code: "A2",
+                        title: "Cyber Edge",
+                        subtitle: s.t("Noir pur avec bords lumineux accent et halo", "Pure black with vivid glowing accent edges"),
+                        swatch: s.accentColor
+                    )
+                    obsidianOptionRow(
+                        style: .deepEmber,
+                        code: "A4",
+                        title: "Deep Ember",
+                        subtitle: s.t("Obsidienne chaude, bronze et bordure bi-ton", "Warm obsidian, bronze and dual-tone edge"),
+                        swatch: Color(hex: "f59e0b")
+                    )
+                }
+            }
+        }
+    }
+
+    private func obsidianOptionRow(
+        style: XOSObsidianSubStyle,
+        code: String,
+        title: String,
+        subtitle: String,
+        swatch: Color
+    ) -> some View {
+        let selected = s.obsidianStyle == style
+        return Button {
+            XOSHaptics.select()
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) {
+                s.setObsidianStyle(style)
+            }
+        } label: {
+            HStack(spacing: 12) {
+                ZStack {
+                    XOSAsymmetricShape(corner: 10, sharp: 3)
+                        .fill(swatch.opacity(selected ? 0.30 : 0.14))
+                        .overlay(
+                            XOSAsymmetricShape(corner: 10, sharp: 3)
+                                .stroke(swatch.opacity(selected ? 0.95 : 0.45), lineWidth: selected ? 1.5 : 1)
+                        )
+                        .frame(width: 40, height: 34)
+                    Text(code)
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(selected ? .white : swatch)
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(s.isDark ? .white : .black)
+                    Text(subtitle)
+                        .font(.caption2)
+                        .foregroundStyle(Color.secondary)
+                        .lineLimit(1)
+                }
+
+                Spacer()
+
+                if selected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.subheadline)
+                        .foregroundStyle(swatch)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(
+                XOSAsymmetricShape(corner: 14, sharp: 4)
+                    .fill(selected ? swatch.opacity(0.10) : (s.isDark ? Color.white.opacity(0.04) : Color.black.opacity(0.04)))
+            )
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Style des contrôles XOS (A : Verre fumé / C : Bloc OFF | ON)
