@@ -3,6 +3,7 @@ import UIKit
 
 struct RootView: View {
     @EnvironmentObject var s: XOSState
+    @ObservedObject private var motion = XOSMotion.shared
     @State private var topDragKind: TopDragKind? = nil
     @State private var topDragProgress: CGFloat = 0
 
@@ -262,35 +263,19 @@ struct RootView: View {
                 }
 
                 // Clavier global 100 % XOS (Style A Verre fumé / Style B Néon minimaliste)
-                if s.keyboard.isVisible {
-                    Color.black.opacity(0.001)
-                        .ignoresSafeArea()
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            XOSHaptics.light()
-                            s.keyboard.dismiss()
-                        }
-                        .zIndex(69)
-
-                    VStack {
-                        Spacer(minLength: 0)
-                        XOSKeyboardView(manager: s.keyboard)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                XOSKeyboardOverlayHost(manager: s.keyboard)
                     .zIndex(70)
-                }
             }
             .coordinateSpace(name: "XOSRootSpace")
         }
         .ignoresSafeArea()
-        .animation(.spring(response: 0.42, dampingFraction: 0.86), value: s.setupDone)
-        .animation(.spring(response: 0.28, dampingFraction: 0.90), value: s.isUnlocked)
-        .animation(.spring(response: 0.30, dampingFraction: 0.98), value: s.openAppID)
-        .animation(.spring(response: 0.28, dampingFraction: 0.95), value: s.showPano)
-        .animation(.spring(response: 0.28, dampingFraction: 0.9), value: s.showCC)
-        .animation(.spring(response: 0.28, dampingFraction: 0.9), value: s.showNC)
-        .animation(.spring(response: 0.42, dampingFraction: 0.82), value: s.activeBanner?.id)
+        .animation(motion.unlock, value: s.setupDone)
+        .animation(motion.unlock, value: s.isUnlocked)
+        .animation(motion.appTransition, value: s.openAppID)
+        .animation(motion.appTransition, value: s.showPano)
+        .animation(motion.panel, value: s.showCC)
+        .animation(motion.panel, value: s.showNC)
+        .animation(motion.panel, value: s.activeBanner?.id)
         .onChange(of: s.showCC) { shown in
             if shown {
                 s.processManager.setInactive(s.openAppID)
@@ -621,5 +606,35 @@ private struct XOSAppSnapshotHost<Content: View>: UIViewControllerRepresentable 
 
     static func dismantleUIViewController(_ uiViewController: UIHostingController<HostedRoot>, coordinator: ()) {
         // Nettoyage automatique géré via WeakViewBox + closeAppCard/closeAllApps
+    }
+}
+
+
+/// Observe directement `XOSKeyboardManager` pour afficher le clavier instantanément au premier tap.
+private struct XOSKeyboardOverlayHost: View {
+    @ObservedObject var manager: XOSKeyboardManager
+    @ObservedObject private var motion = XOSMotion.shared
+
+    var body: some View {
+        ZStack {
+            if manager.isVisible {
+                Color.black.opacity(0.001)
+                    .ignoresSafeArea()
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        XOSHaptics.light()
+                        manager.dismiss()
+                    }
+
+                VStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    XOSKeyboardView(manager: manager)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .ignoresSafeArea(edges: .bottom)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(motion.micro, value: manager.isVisible)
     }
 }

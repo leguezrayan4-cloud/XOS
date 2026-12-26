@@ -597,18 +597,20 @@ struct XOSKeyboardView: View {
             }
         }
         .padding(.horizontal, 8)
-        .padding(.vertical, 10)
-        .padding(.bottom, s.adaptForIOS ? 24 : 8)
+        .padding(.top, 10)
+        .padding(.bottom, s.adaptForIOS ? 26 : 16)
+        .frame(maxWidth: .infinity)
         .background(
-            XOSAsymmetricShape(corner: 24, sharp: 6)
-                .fill(s.isDark ? Color(hex: "0b0e14").opacity(0.95) : Color(hex: "eef1f6").opacity(0.96))
-                .overlay(
-                    XOSAsymmetricShape(corner: 24, sharp: 6)
-                        .stroke(s.accentColor.opacity(s.isDark ? 0.35 : 0.25), lineWidth: 1)
-                )
+            Rectangle()
+                .fill(s.isDark ? Color(hex: "0b0e14").opacity(0.97) : Color(hex: "eef1f6").opacity(0.98))
+                .overlay(alignment: .top) {
+                    Rectangle()
+                        .fill(s.accentColor.opacity(s.isDark ? 0.45 : 0.30))
+                        .frame(height: 1)
+                }
+                .ignoresSafeArea(edges: .bottom)
         )
         .shadow(color: .black.opacity(0.35), radius: 20, y: -6)
-        .padding(.horizontal, 6)
     }
 
     private var topUtilityRow: some View {

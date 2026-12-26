@@ -86,6 +86,9 @@ struct HomeView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 } else {
                     TabView(selection: $currentPage) {
+                        XOSSearchView()
+                            .tag(-1)
+
                         ForEach(0..<pageCount, id: \.self) { pageIndex in
                             normalGridPage(
                                 pageIndex: pageIndex,
@@ -104,7 +107,7 @@ struct HomeView: View {
                     .simultaneousGesture(
                         DragGesture(minimumDistance: 0)
                             .onChanged { value in
-                                guard !s.isHomeEditing else { return }
+                                guard !s.isHomeEditing && currentPage >= 0 else { return }
                                 if holdStartPoint == nil {
                                     holdStartPoint = value.startLocation
                                     scheduleEditHold()
@@ -121,31 +124,33 @@ struct HomeView: View {
                     )
                 }
 
-                // Points de page style iOS au-dessus du dock
-                if pageCount > 1 {
-                    HStack(spacing: 7) {
-                        ForEach(0..<pageCount, id: \.self) { idx in
-                            Circle()
-                                .fill(idx == safePage ? Color.white : Color.white.opacity(0.35))
-                                .frame(width: 7, height: 7)
-                                .onTapGesture {
-                                    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
-                                        currentPage = idx
+                if currentPage >= 0 || s.isHomeEditing {
+                    // Points de page style iOS au-dessus du dock
+                    if pageCount > 1 {
+                        HStack(spacing: 7) {
+                            ForEach(0..<pageCount, id: \.self) { idx in
+                                Circle()
+                                    .fill(idx == safePage ? Color.white : Color.white.opacity(0.35))
+                                    .frame(width: 7, height: 7)
+                                    .onTapGesture {
+                                        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                                            currentPage = idx
+                                        }
                                     }
-                                }
+                            }
                         }
+                        .padding(.vertical, 6)
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 8)
+                    } else {
+                        Spacer().frame(height: 12)
                     }
-                    .padding(.vertical, 6)
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 8)
-                } else {
-                    Spacer().frame(height: 12)
-                }
 
-                // Dock personnalisable (visible aussi en mode édition)
-                homeDock(tileSize: min(60, tileSize))
-                    .padding(.horizontal, horizontalPadding)
-                    .padding(.bottom, 12)
+                    // Dock personnalisable (visible aussi en mode édition)
+                    homeDock(tileSize: min(60, tileSize))
+                        .padding(.horizontal, horizontalPadding)
+                        .padding(.bottom, 12)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .onChange(of: pageCount) { newCount in

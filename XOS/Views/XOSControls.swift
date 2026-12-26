@@ -19,7 +19,7 @@ struct XOSToggle: View {
     var body: some View {
         Button {
             if haptic { XOSHaptics.light() }
-            withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
+            withAnimation(XOSMotion.shared.micro) {
                 isOn.toggle()
             }
         } label: {

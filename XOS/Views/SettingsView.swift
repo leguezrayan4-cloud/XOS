@@ -11,6 +11,8 @@ private enum XOSSettingsPage: String, Identifiable {
 
 struct SettingsView: View {
     @EnvironmentObject var s: XOSState
+    @ObservedObject private var motion = XOSMotion.shared
+    @State private var motionDemoPulse: Bool = false
 
     @State private var activePage: XOSSettingsPage? = nil
     @State private var showLockEditor = false
@@ -222,6 +224,7 @@ struct SettingsView: View {
         case .display:
             livePreviewCard
             obsidianStyleCard
+            motionStyleCard
             appearanceCard
             wallpaperCard
         case .home:
@@ -318,6 +321,7 @@ struct SettingsView: View {
             if matchesAny(["Accueil", "Home", "Icône", "Grille", "Dock"]) { homeScreenCard }
             if matchesAny(["Barre", "Bar", "Navigation", "Encoche", "Notch", "Arc", "Segment", "Couleur", "iOS", "Adaptation"]) { navBarCard }
             if matchesAny(["Obsidian", "Titanium", "Cyber", "Ember", "Verre", "Style", "Thème", "Theme", "A2", "A3", "A4"]) { obsidianStyleCard }
+            if matchesAny(["Fluidité", "Fluid", "Animation", "Animations", "Vitesse", "Speed", "Haptique", "Haptics", "Vibration", "Vibrations", "Retours", "Transitions"]) { motionStyleCard }
             if matchesAny(["Interrupteur", "Toggle", "Curseur", "Slider", "Style", "Contrôle", "Control", "Verre", "Bloc"]) { controlStyleCard }
             if matchesAny(["Clavier", "Keyboard", "Touche", "AZERTY", "Néon", "Neon"]) { keyboardStyleCard }
             if matchesAny(["Verrouillage", "Lock", "Code", "Face ID", "Raccourci"]) { lockScreenCard }
@@ -1105,6 +1109,117 @@ struct SettingsView: View {
                 }
             }
         }
+    }
+
+
+    // MARK: - Fluidité & retours haptiques globaux (100 % XOS Style 1 angulaire)
+    private var motionStyleCard: some View {
+        settingsCard(title: s.t("Fluidité & Retours", "Motion & Haptics"), icon: "waveform.path.ecg") {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(s.t("Règle la vitesse des transitions et des gestes partout dans XOS.", "Adjusts transition speed and gesture feel across all of XOS."))
+                    .font(.caption2)
+                    .foregroundStyle(Color.secondary)
+
+                // Sélecteur angulaire Style 1 (FLUIDE | VIVE | RÉDUITE)
+                HStack(spacing: 6) {
+                    motionSegmentButton(.fluid, label: s.t("FLUIDE", "FLUID"))
+                    motionSegmentButton(.snappy, label: s.t("VIVE", "SNAPPY"))
+                    motionSegmentButton(.reduced, label: s.t("RÉDUITE", "REDUCED"))
+                }
+
+                // Aperçu visuel en direct du profil sélectionné
+                HStack(spacing: 10) {
+                    Text(s.t("Aperçu", "Preview"))
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(Color.secondary)
+                        .tracking(0.8)
+
+                    GeometryReader { geo in
+                        let travel = max(0, geo.size.width - 26)
+                        ZStack(alignment: .leading) {
+                            XOSAsymmetricShape(corner: 6, sharp: 2)
+                                .fill(s.isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.08))
+                                .frame(height: 6)
+
+                            XOSAsymmetricShape(corner: 6, sharp: 2)
+                                .fill(
+                                    LinearGradient(
+                                        colors: [s.accentColor.opacity(0.65), s.accentColor],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
+                                .frame(width: 26, height: 6)
+                                .shadow(color: s.accentColor.opacity(0.55), radius: 6)
+                                .offset(x: motionDemoPulse ? travel : 0)
+                        }
+                        .frame(maxHeight: .infinity, alignment: .center)
+                    }
+                    .frame(height: 16)
+                }
+                .padding(.top, 2)
+
+                // Bascule haptique globale
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(s.t("Retours haptiques", "Haptic feedback"))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(s.isDark ? Color.white : Color.black)
+                        Text(s.t("Vibrations légères sur boutons, tiroirs et onglets", "Light vibrations on buttons, panels and tabs"))
+                            .font(.caption2)
+                            .foregroundStyle(Color.secondary)
+                    }
+                    Spacer()
+                    XOSToggle(
+                        isOn: Binding(
+                            get: { motion.hapticsEnabled },
+                            set: { newVal in
+                                motion.hapticsEnabled = newVal
+                                if newVal { XOSHaptics.success() }
+                            }
+                        ),
+                        style: s.controlStyle,
+                        accent: s.accentColor,
+                        isDark: s.isDark
+                    )
+                }
+                .padding(.top, 4)
+            }
+        }
+    }
+
+    private func motionSegmentButton(_ profile: XOSMotionProfile, label: String) -> some View {
+        let selected = motion.profile == profile
+        let shape = XOSAsymmetricShape(corner: 12, sharp: 3)
+        return Button {
+            motion.profile = profile
+            XOSHaptics.select()
+            withAnimation(profile == .fluid ? .spring(response: 0.32, dampingFraction: 0.82)
+                          : profile == .snappy ? .spring(response: 0.18, dampingFraction: 0.94)
+                          : .easeOut(duration: 0.12)) {
+                motionDemoPulse.toggle()
+            }
+        } label: {
+            Text(label)
+                .font(.system(size: 11, weight: .bold))
+                .tracking(0.8)
+                .foregroundStyle(selected ? Color.white : (s.isDark ? Color.white.opacity(0.68) : Color.black.opacity(0.68)))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 9)
+                .background(
+                    shape
+                        .fill(selected
+                              ? s.accentColor.opacity(s.isDark ? 0.32 : 0.88)
+                              : (s.isDark ? Color.white.opacity(0.06) : Color.black.opacity(0.06)))
+                        .overlay(
+                            shape.stroke(selected
+                                         ? s.accentColor
+                                         : (s.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.12)),
+                                         lineWidth: selected ? 1.2 : 0.8)
+                        )
+                )
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Sous-style global Obsidian Glass (A2 / A3 défaut / A4)
