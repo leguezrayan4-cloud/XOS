@@ -41,10 +41,6 @@ struct XStoreView: View {
                 offlineBanner
                     .padding(.horizontal, 18)
                     .padding(.bottom, 12)
-            } else {
-                demoNoticeBanner
-                    .padding(.horizontal, 18)
-                    .padding(.bottom, 12)
             }
 
             ScrollView {
@@ -150,21 +146,6 @@ struct XStoreView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
         .xosCard(isDark: s.isDark, accent: .red, corner: 14, sharp: 4, glowIntensity: 0.65)
-    }
-
-    private var demoNoticeBanner: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "info.circle.fill")
-                .font(.caption)
-                .foregroundStyle(s.accentColor)
-            Text(s.t("Mode démo local — prêt à connecter à ton serveur plus tard.", "Local demo mode — ready for your server later."))
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-            Spacer()
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 14, sharp: 4, glowIntensity: 0.5)
     }
 
     // MARK: - Onglet 1 : Boutique

@@ -15,7 +15,6 @@ struct SystemView: View {
     @State private var updateResultShown = false
 
     private let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.2"
-    private let buildNumber = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "2"
 
     var body: some View {
         VStack(spacing: 0) {
@@ -81,9 +80,11 @@ struct SystemView: View {
                          ? s.t("Recherche en cours…", "Checking for updates…")
                          : (updateResultShown ? s.t("XOS est à jour", "XOS is up to date") : "XOS \(appVersion)"))
                         .font(.subheadline.weight(.semibold))
-                    Text("Version \(appVersion) (Build \(buildNumber))")
-                        .font(.caption)
-                        .opacity(0.6)
+                    if updateResultShown && !checkingUpdate {
+                        Text("XOS \(appVersion)")
+                            .font(.caption)
+                            .opacity(0.6)
+                    }
                     if let d = lastChecked, !checkingUpdate {
                         Text("\(s.t("Vérifié à", "Checked at")) \(timeShort(d))")
                             .font(.caption2)
@@ -114,7 +115,7 @@ struct SystemView: View {
     private var xosStatusCard: some View {
         card(title: s.t("État de XOS", "XOS Status"), icon: "cpu.fill") {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                statTile(label: s.t("Version", "Version"), value: "\(appVersion) (\(buildNumber))")
+                statTile(label: s.t("Version", "Version"), value: appVersion)
                 statTile(label: s.t("Applis", "Apps"), value: "\(s.allAvailableApps.count)")
                 statTile(label: s.t("Photos", "Photos"), value: "\(s.photos.count)")
                 statTile(label: s.t("Ouvertes", "Open"), value: "\(s.recentApps.count)")
@@ -180,13 +181,10 @@ struct SystemView: View {
     // MARK: - Journal des versions
     private var changelogCard: some View {
         let entries: [(String, String)] = [
-            ("v0.2 · Étape 7", s.t("App Système, infos réelles, jauges et mises à jour.", "System app, live device info, gauges and updates.")),
-            ("v0.2 · Étape 6", s.t("Caméra réelle (filtres, grille, flash) et app Photos.", "Real camera (filters, grid, flash) and Photos app.")),
-            ("v0.1 · Étape 5", s.t("X-Panorama 3D infini à vitesse adaptative et Coin X.", "Infinite adaptive X-Panorama 3D and X Corner.")),
-            ("v0.1 · Étape 4", s.t("Réglages avec aperçu en direct et personnalisation.", "Settings with live preview and customization.")),
-            ("v0.1 · Étape 3", s.t("Écran d’accueil 4×4 et icônes carrées 100 %.", "4×4 home screen and 100% square icons.")),
-            ("v0.1 · Étape 2", s.t("Écran de verrouillage avec date éclatée et raccourcis.", "Lock screen with split date and shortcuts.")),
-            ("v0.1 · Étape 1", s.t("Démarrage Bienvenue, langue, thème et code.", "Welcome setup, language, theme and passcode."))
+            ("XOS 1.0", s.t("Nouveau Centre de contrôle latéral multi-pages et clavier 100 % XOS.", "New multi-page side Control Center and 100% XOS keyboard.")),
+            ("X Store", s.t("Installation et désinstallation d’applications avec animation diagonale XOS.", "App install and uninstall with XOS diagonal wave animation.")),
+            ("Notifications", s.t("Centre de notifications et transition continue vers l’écran verrouillé.", "Notification Center with continuous transition to the Lock Screen.")),
+            ("Système", s.t("Caméra, Photos, Réglages complets et gestionnaire de pages fluide.", "Camera, Photos, full Settings, and smooth app switcher."))
         ]
 
         return card(title: s.t("Journal des versions", "Changelog"), icon: "list.bullet.rectangle") {

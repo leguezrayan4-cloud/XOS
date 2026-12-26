@@ -240,7 +240,7 @@ struct SettingsView: View {
                     HStack {
                         Text(s.t("Système", "System")).foregroundStyle(.secondary)
                         Spacer()
-                        Text("XOS 0.3").fontWeight(.semibold)
+                        Text("XOS 1.0").fontWeight(.semibold)
                     }
                     HStack {
                         Text(s.t("Apps dans le dock", "Dock apps")).foregroundStyle(.secondary)
