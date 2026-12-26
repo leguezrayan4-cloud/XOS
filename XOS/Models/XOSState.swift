@@ -264,6 +264,11 @@ final class XOSState: ObservableObject {
     @Published var adaptForIOS: Bool = true
     @Published var controlStyle: XOSControlStyle = .smokedGlass
     @Published var keyboardStyle: XOSKeyboardStyle = .smokedGlass
+    @Published var keyboardLayout: XOSKeyboardLayout = .azerty
+    @Published var keyboardShowNumberRow: Bool = false
+    @Published var keyboardShowSuggestions: Bool = true
+    @Published var keyboardShowToolbar: Bool = true
+    @Published var keyboardShowCloseButton: Bool = true
     let keyboard = XOSKeyboardManager()
     @Published var isHomeEditing: Bool = false
     @Published var openAppID: String? = nil
@@ -487,6 +492,11 @@ final class XOSState: ObservableObject {
         adaptForIOS = d.object(forKey: "xos_adapt_for_ios") as? Bool ?? true
         controlStyle = XOSControlStyle(rawValue: d.string(forKey: "xos_control_style") ?? "smokedGlass") ?? .smokedGlass
         keyboardStyle = XOSKeyboardStyle(rawValue: d.string(forKey: "xos_keyboard_style") ?? "smokedGlass") ?? .smokedGlass
+        keyboardLayout = XOSKeyboardLayout(rawValue: d.string(forKey: "xos_keyboard_layout") ?? "azerty") ?? .azerty
+        keyboardShowNumberRow = d.object(forKey: "xos_keyboard_number_row") as? Bool ?? false
+        keyboardShowSuggestions = d.object(forKey: "xos_keyboard_suggestions") as? Bool ?? true
+        keyboardShowToolbar = d.object(forKey: "xos_keyboard_toolbar") as? Bool ?? true
+        keyboardShowCloseButton = d.object(forKey: "xos_keyboard_close_btn") as? Bool ?? true
         useCustomAccent = d.bool(forKey: "xos_use_custom_accent")
         if let cah = d.string(forKey: "xos_custom_accent_hex") { customAccentHex = cah }
 
@@ -814,6 +824,31 @@ final class XOSState: ObservableObject {
     func setKeyboardStyle(_ style: XOSKeyboardStyle) {
         keyboardStyle = style
         UserDefaults.standard.set(style.rawValue, forKey: "xos_keyboard_style")
+    }
+
+    func setKeyboardLayout(_ layout: XOSKeyboardLayout) {
+        keyboardLayout = layout
+        UserDefaults.standard.set(layout.rawValue, forKey: "xos_keyboard_layout")
+    }
+
+    func setKeyboardShowNumberRow(_ value: Bool) {
+        keyboardShowNumberRow = value
+        UserDefaults.standard.set(value, forKey: "xos_keyboard_number_row")
+    }
+
+    func setKeyboardShowSuggestions(_ value: Bool) {
+        keyboardShowSuggestions = value
+        UserDefaults.standard.set(value, forKey: "xos_keyboard_suggestions")
+    }
+
+    func setKeyboardShowToolbar(_ value: Bool) {
+        keyboardShowToolbar = value
+        UserDefaults.standard.set(value, forKey: "xos_keyboard_toolbar")
+    }
+
+    func setKeyboardShowCloseButton(_ value: Bool) {
+        keyboardShowCloseButton = value
+        UserDefaults.standard.set(value, forKey: "xos_keyboard_close_btn")
     }
 
     func setNavBarStyle(_ style: XOSNavBarStyle) {
