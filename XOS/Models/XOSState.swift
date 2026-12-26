@@ -250,7 +250,10 @@ final class XOSState: ObservableObject {
     }
     var timerRunning: Bool {
         get { clockTicker.timerRunning }
-        set { clockTicker.timerRunning = newValue }
+        set {
+            clockTicker.timerRunning = newValue
+            processManager.setBackgroundTaskActive(newValue, for: "clock")
+        }
     }
     @Published var setupDone: Bool
     @Published var isUnlocked: Bool = false
@@ -270,6 +273,7 @@ final class XOSState: ObservableObject {
     @Published var keyboardShowToolbar: Bool = true
     @Published var keyboardShowCloseButton: Bool = true
     let keyboard = XOSKeyboardManager()
+    let processManager = XOSProcessManager()
     @Published var isHomeEditing: Bool = false
     @Published var openAppID: String? = nil
     @Published var recentApps: [String] = []
@@ -668,12 +672,14 @@ final class XOSState: ObservableObject {
     }
 
     func lock() {
+        let previous = openAppID
         showCC = false
         showNC = false
         showPano = false
         openAppID = nil
         softLockFromNC = false
         isUnlocked = false
+        processManager.moveToBackground(previous)
     }
 
     func registerAppHostView(_ view: UIView, for appID: String) {
@@ -703,17 +709,16 @@ final class XOSState: ObservableObject {
 
     func openApp(_ id: String) {
         lastAppOpenedAt = Date()
-        if openAppID != id {
+        let previous = openAppID
+        if previous != id {
             captureCurrentAppSnapshot()
         }
         recentApps.removeAll { $0 == id }
         recentApps.insert(id, at: 0)
-        if recentApps.count > 8 {
-            recentApps = Array(recentApps.prefix(8))
-        }
         showPano = false
         showNC = false
         openAppID = id
+        processManager.activate(id, replacing: previous)
         markAppNotificationsRead(id)
     }
 
@@ -721,26 +726,28 @@ final class XOSState: ObservableObject {
     var lastAppOpenedAt: Date = .distantPast
 
     func goHome() {
+        let previous = openAppID
         captureCurrentAppSnapshot()
         showPano = false
         openAppID = nil
+        processManager.moveToBackground(previous)
     }
 
     func openPano() {
         captureCurrentAppSnapshot()
-        if recentApps.isEmpty {
-            // Ouvre le panorama avec les applis de base uniquement si aucune n'est lancée
-            showPano = true
-        } else {
-            showPano = true
-        }
+        processManager.setInactive(openAppID)
+        showPano = true
     }
 
     func closePano() {
         showPano = false
+        if isUnlocked && !showCC && !showNC {
+            processManager.resumeActive(openAppID)
+        }
     }
 
     func closeAppCard(_ id: String) {
+        processManager.terminate(id)
         appSnapshots.removeValue(forKey: id)
         appHostViews.removeValue(forKey: id)
         recentApps.removeAll { $0 == id }
@@ -754,6 +761,9 @@ final class XOSState: ObservableObject {
     }
 
     func closeAllApps() {
+        for id in processManager.aliveAppIDs {
+            processManager.terminate(id)
+        }
         appSnapshots.removeAll()
         appHostViews.removeAll()
         recentApps.removeAll()
