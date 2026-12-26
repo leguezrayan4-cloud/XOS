@@ -83,16 +83,125 @@ final class XOSGestureTracker: ObservableObject {
     @Published var cornerDrag: CGSize = .zero
 }
 
+/// Profils globaux de fluidité et d'animations XOS
+enum XOSMotionProfile: String, CaseIterable, Identifiable {
+    case fluid   // Défaut : courbes souples et naturelles
+    case snappy  // Vive : rapide, tendue et ultra-réactive
+    case reduced // Réduite : sobre, sans rebond
+
+    var id: String { rawValue }
+}
+
+/// Moteur global de fluidité et de retours haptiques XOS (persistant)
+final class XOSMotion: ObservableObject {
+    static let shared = XOSMotion()
+
+    private let profileKey = "xos_motion_profile"
+    private let hapticsKey = "xos_haptics_enabled"
+
+    @Published var profile: XOSMotionProfile {
+        didSet {
+            UserDefaults.standard.set(profile.rawValue, forKey: profileKey)
+        }
+    }
+
+    @Published var hapticsEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(hapticsEnabled, forKey: hapticsKey)
+        }
+    }
+
+    private init() {
+        let d = UserDefaults.standard
+        if let raw = d.string(forKey: profileKey),
+           let saved = XOSMotionProfile(rawValue: raw) {
+            self.profile = saved
+        } else {
+            self.profile = .fluid
+        }
+        if d.object(forKey: hapticsKey) != nil {
+            self.hapticsEnabled = d.bool(forKey: hapticsKey)
+        } else {
+            self.hapticsEnabled = true
+        }
+    }
+
+    var isReduced: Bool { profile == .reduced }
+
+    /// Ouverture / fermeture d'apps et Panorama
+    var appTransition: Animation {
+        switch profile {
+        case .fluid:
+            return .spring(response: 0.32, dampingFraction: 0.90)
+        case .snappy:
+            return .spring(response: 0.21, dampingFraction: 0.96)
+        case .reduced:
+            return .easeOut(duration: 0.14)
+        }
+    }
+
+    /// Panneaux (Centre de contrôle, Notifications, modales)
+    var panel: Animation {
+        switch profile {
+        case .fluid:
+            return .spring(response: 0.28, dampingFraction: 0.88)
+        case .snappy:
+            return .spring(response: 0.19, dampingFraction: 0.94)
+        case .reduced:
+            return .easeOut(duration: 0.12)
+        }
+    }
+
+    /// Déverrouillage / verrouillage / Setup
+    var unlock: Animation {
+        switch profile {
+        case .fluid:
+            return .spring(response: 0.34, dampingFraction: 0.88)
+        case .snappy:
+            return .spring(response: 0.22, dampingFraction: 0.95)
+        case .reduced:
+            return .easeOut(duration: 0.15)
+        }
+    }
+
+    /// Micro-interactions (boutons, onglets, toggles, clavier)
+    var micro: Animation {
+        switch profile {
+        case .fluid:
+            return .spring(response: 0.24, dampingFraction: 0.86)
+        case .snappy:
+            return .spring(response: 0.15, dampingFraction: 0.94)
+        case .reduced:
+            return .easeOut(duration: 0.10)
+        }
+    }
+}
+
 /// Retours haptiques et sons système légers (natifs iOS)
 enum XOSHaptics {
+    static func soft() {
+        guard XOSMotion.shared.hapticsEnabled else { return }
+        UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+    }
     static func light() {
+        guard XOSMotion.shared.hapticsEnabled else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
     static func medium() {
+        guard XOSMotion.shared.hapticsEnabled else { return }
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
     }
     static func select() {
+        guard XOSMotion.shared.hapticsEnabled else { return }
         UISelectionFeedbackGenerator().selectionChanged()
+    }
+    static func success() {
+        guard XOSMotion.shared.hapticsEnabled else { return }
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
+    static func warning() {
+        guard XOSMotion.shared.hapticsEnabled else { return }
+        UINotificationFeedbackGenerator().notificationOccurred(.warning)
     }
     static func tapSound() {
         AudioServicesPlaySystemSound(1104)
