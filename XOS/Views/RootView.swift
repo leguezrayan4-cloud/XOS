@@ -8,9 +8,9 @@ struct RootView: View {
 
     private enum TopDragKind { case nc, cc }
 
-    /// Liste des apps à garder vivantes en mémoire (conserve le scroll, les onglets et les saisies)
+    /// Liste des apps vivantes gérées par XOSProcessManager (illimité tant que l'iPhone a assez de RAM)
     private var aliveAppIDs: [String] {
-        var ids = s.recentApps
+        var ids = s.processManager.aliveAppIDs
         if let active = s.openAppID, !ids.contains(active) {
             ids.insert(active, at: 0)
         }
@@ -291,6 +291,20 @@ struct RootView: View {
         .animation(.spring(response: 0.28, dampingFraction: 0.9), value: s.showCC)
         .animation(.spring(response: 0.28, dampingFraction: 0.9), value: s.showNC)
         .animation(.spring(response: 0.42, dampingFraction: 0.82), value: s.activeBanner?.id)
+        .onChange(of: s.showCC) { shown in
+            if shown {
+                s.processManager.setInactive(s.openAppID)
+            } else if s.isUnlocked && !s.showNC && !s.showPano {
+                s.processManager.resumeActive(s.openAppID)
+            }
+        }
+        .onChange(of: s.showNC) { shown in
+            if shown {
+                s.processManager.setInactive(s.openAppID)
+            } else if s.isUnlocked && !s.showCC && !s.showPano {
+                s.processManager.resumeActive(s.openAppID)
+            }
+        }
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
         .preferredColorScheme(s.isDark ? .dark : .light)
