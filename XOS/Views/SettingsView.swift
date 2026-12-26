@@ -79,6 +79,7 @@ struct SettingsView: View {
                 }
                 .scrollIndicators(.hidden)
                 .frame(maxWidth: .infinity)
+                .clipped()
             }
 
             if activePage == nil {
@@ -737,7 +738,7 @@ struct SettingsView: View {
                 }
             }
 
-            HStack(spacing: 14) {
+            HStack(spacing: 10) {
                 ForEach(xAccents) { item in
                     Button {
                         withAnimation(.easeInOut(duration: 0.2)) {
@@ -746,7 +747,7 @@ struct SettingsView: View {
                     } label: {
                         Circle()
                             .fill(item.color)
-                            .frame(width: 36, height: 36)
+                            .frame(width: 32, height: 32)
                             .overlay(
                                 Circle()
                                     .stroke(Color.primary, lineWidth: s.accentIndex == item.id ? 2.5 : 0)
@@ -763,7 +764,7 @@ struct SettingsView: View {
                         set: { s.setCustomAccent(hex: $0.toHex()) }
                     )
                 )
-                .frame(maxWidth: 160)
+                .frame(width: 68)
             }
             .padding(.top, 4)
             if s.useCustomAccent {

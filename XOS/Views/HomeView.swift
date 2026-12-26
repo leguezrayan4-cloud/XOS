@@ -66,7 +66,7 @@ struct HomeView: View {
                         .transition(.move(edge: .top).combined(with: .opacity))
 
                 } else {
-                    Spacer().frame(height: 18)
+                    Spacer().frame(height: 56)
                 }
 
                 // Zone de pages

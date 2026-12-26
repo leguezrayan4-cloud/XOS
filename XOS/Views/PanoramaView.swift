@@ -394,15 +394,15 @@ struct XCornerTrigger: View {
                         }
                     }
 
-                    // Tant que le doigt bouge, on annule le timer : la page ne saute jamais au centre en plein mouvement
+                    // Tolérance confortable aux micro-tremblements du pouce pour ouvrir facilement le gestionnaire de pages
                     let moveStep = hypot(dx - lastDragPos.width, dy - lastDragPos.height)
-                    if moveStep > 6 {
+                    if moveStep > 16 {
                         cancelPause()
                         lastDragPos = value.translation
                     }
 
-                    // Geste iOS : Panorama ne s'ouvre QUE si tu montes ET que ton doigt reste vraiment immobile
-                    if s.isUnlocked && dy < -36 && abs(dy) > abs(dx) * 1.1 && !pauseTriggered && !lockTriggered {
+                    // Geste iOS : monter un peu et maintenir (~0,18 s) ouvre le menu des pages
+                    if s.isUnlocked && dy < -24 && abs(dy) >= abs(dx) * 0.9 && !pauseTriggered && !lockTriggered {
                         if pauseWork == nil {
                             let work = DispatchWorkItem {
                                 guard pressed, !lockTriggered else { return }
@@ -414,7 +414,7 @@ struct XCornerTrigger: View {
                                 }
                             }
                             pauseWork = work
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.30, execute: work)
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18, execute: work)
                         }
                     } else {
                         cancelPause()

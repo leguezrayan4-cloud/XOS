@@ -398,7 +398,7 @@ struct ControlCenterView: View {
                             XOSHaptics.select()
                             withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
                                 widthRatio = choice
-                                UserDefaults.standard.set(choice, forKey: "xos_cc_a1_width")
+                                UserDefaults.standard.set(choice, forKey: "xos_cc_a1_width_v2")
                             }
                         } label: {
                             Text("\(Int((choice * 100).rounded())) %")
@@ -613,9 +613,9 @@ struct ControlCenterView: View {
     }
 
     private static func loadWidthRatio() -> Double {
-        let saved = UserDefaults.standard.double(forKey: "xos_cc_a1_width")
+        let saved = UserDefaults.standard.double(forKey: "xos_cc_a1_width_v2")
         if saved >= 0.34 && saved <= 0.52 { return saved }
-        return 0.36
+        return 0.48
     }
 }
 
