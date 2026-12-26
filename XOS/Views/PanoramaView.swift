@@ -442,13 +442,8 @@ struct XCornerTrigger: View {
                     }
 
                     if alreadyOpenedSwitcher || alreadyLocked { return }
-                    if s.isUnlocked && s.openAppID != nil && !s.showPano && (wasInDropZone || dy < -115) {
-                        XOSHaptics.medium()
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.94)) {
-                            s.openPano()
-                        }
-                        return
-                    }
+                    // Façon iOS : monter et relâcher (sans maintenir) ferme directement l'app vers l'Accueil
+                    _ = wasInDropZone
                     handleRelease(dx: dx, dy: dy, predX: predX, predY: predY)
                 }
         )

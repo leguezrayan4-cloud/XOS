@@ -425,8 +425,11 @@ private struct XOSSwipeLeftToClearModifier: ViewModifier {
 // MARK: - Centre de notifications plein écran
 struct NotificationCenterView: View {
     @EnvironmentObject var s: XOSState
+    @State private var pullDownOffset: CGFloat = 0
+    @State private var didLockFromPull: Bool = false
 
     var body: some View {
+        let lockProgress = min(1.0, max(0.0, Double(pullDownOffset / 135.0)))
         ZStack {
             Rectangle()
                 .fill(.ultraThinMaterial)
@@ -440,8 +443,14 @@ struct NotificationCenterView: View {
 
             VStack(spacing: 12) {
                 // Date & grande horloge façon iOS (cohérente avec l'écran verrouillé)
+                // Continuer de glisser vers le bas déplace l'heure vers la position de l'écran verrouillé
                 TimelineView(.everyMinute) { ctx in
                     VStack(spacing: 2) {
+                        Image(systemName: lockProgress > 0.72 ? "lock.fill" : "lock.open.fill")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(.white.opacity(lockProgress))
+                            .scaleEffect(0.75 + lockProgress * 0.25)
+                            .padding(.bottom, 2)
                         Text(ncDateText(ctx.date))
                             .font(.system(size: 20, weight: .semibold, design: .rounded))
                             .foregroundStyle(.white.opacity(0.92))
@@ -454,6 +463,8 @@ struct NotificationCenterView: View {
                             .shadow(color: .black.opacity(0.24), radius: 10, y: 3)
                     }
                     .padding(.top, 58)
+                    .scaleEffect(1.0 + min(0.06, pullDownOffset / 1800.0))
+                    .offset(y: min(68, pullDownOffset * 0.44))
                 }
 
                 // En-tête façon iOS (discret au-dessus de la pile)
@@ -522,8 +533,40 @@ struct NotificationCenterView: View {
                     .frame(width: 134, height: 5)
                     .padding(.bottom, 10)
             }
+            .opacity(max(0.35, 1.0 - lockProgress * 0.52))
+            .offset(y: min(26, pullDownOffset * 0.14))
         }
-
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 16)
+                .onChanged { v in
+                    let dy = v.translation.height
+                    let dx = v.translation.width
+                    guard dy > 0 && abs(dy) > abs(dx) * 1.25 else { return }
+                    guard !didLockFromPull else { return }
+                    pullDownOffset = dy
+                }
+                .onEnded { v in
+                    guard !didLockFromPull else { return }
+                    let dy = v.translation.height
+                    let predY = v.predictedEndTranslation.height
+                    if dy > 130 || (dy > 60 && predY > 260) {
+                        didLockFromPull = true
+                        XOSHaptics.medium()
+                        withAnimation(.spring(response: 0.36, dampingFraction: 0.88)) {
+                            pullDownOffset = 0
+                            s.showNC = false
+                            s.lock()
+                        }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                            didLockFromPull = false
+                        }
+                    } else {
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                            pullDownOffset = 0
+                        }
+                    }
+                }
+        )
     }
 
     private func ncTimeText(_ d: Date) -> String {
