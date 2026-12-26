@@ -124,7 +124,7 @@ struct PanoramaView: View {
                                         guard !isOpeningApp else { return }
                                         if dragAxis == 0 {
                                             draggedID = app.id
-                                            if abs(v.translation.height) > abs(v.translation.width) * 1.05 {
+                                            if abs(v.translation.height) >= abs(v.translation.width) * 0.78 {
                                                 dragAxis = 2
                                             } else {
                                                 dragAxis = 1
@@ -148,7 +148,7 @@ struct PanoramaView: View {
                                         if axis == 2 {
                                             let dy = v.translation.height
                                             let predY = v.predictedEndTranslation.height
-                                            if dy < -110 || (dy < -40 && predY < -280) {
+                                            if dy < -95 || (dy < -32 && predY < -200) {
                                                 // Fermeture immédiate fluide pilotée par la vélocité (sans délai figé)
                                                 XOSHaptics.medium()
                                                 withAnimation(.interactiveSpring(response: 0.26, dampingFraction: 0.94)) {
@@ -181,9 +181,10 @@ struct PanoramaView: View {
                         }
                     }
                     .frame(width: geo.size.width, height: geo.size.height)
-                    .simultaneousGesture(
+                    .gesture(
                         DragGesture(minimumDistance: 12)
                             .onChanged { v in
+                                guard abs(v.translation.width) > abs(v.translation.height) * 1.1 else { return }
                                 guard dragAxis == 0 || dragAxis == 1 else { return }
                                 dragAxis = 1
                                 horizontalDrag = v.translation.width
