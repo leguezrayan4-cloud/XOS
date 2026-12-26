@@ -637,13 +637,20 @@ final class XOSState: ObservableObject {
         return UserDefaults.standard.string(forKey: "xos_lock_secret") == input
     }
 
+    @Published var softLockFromNC: Bool = false
+
     func requestUnlock() {
+        if softLockFromNC {
+            unlock()
+            return
+        }
         unlockRequestID += 1
     }
 
     func unlock() {
         torchOn = false
         openAppID = nil
+        softLockFromNC = false
         if !hasSeenCornerUnlockHint {
             hasSeenCornerUnlockHint = true
             UserDefaults.standard.set(true, forKey: "xos_seen_corner_hint")
@@ -651,11 +658,21 @@ final class XOSState: ObservableObject {
         isUnlocked = true
     }
 
+    func softLock() {
+        showCC = false
+        showNC = false
+        showPano = false
+        openAppID = nil
+        softLockFromNC = true
+        isUnlocked = false
+    }
+
     func lock() {
         showCC = false
         showNC = false
         showPano = false
         openAppID = nil
+        softLockFromNC = false
         isUnlocked = false
     }
 
