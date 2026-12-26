@@ -206,9 +206,7 @@ struct LockView: View {
                     Text(s.t("Mot de passe", "Password"))
                         .font(.system(size: 24, weight: .light))
 
-                    SecureField(s.t("Saisis ton mot de passe", "Enter password"), text: $passwordInput)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
+                    XOSTextField(id: "lock_password", placeholder: s.t("Saisis ton mot de passe", "Enter password"), text: $passwordInput, isSecure: true)
                         .padding(16)
                         .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(s.accentColor.opacity(0.5)))

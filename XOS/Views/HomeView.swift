@@ -629,8 +629,7 @@ struct HomeView: View {
     private var layoutsSheet: some View {
         VStack(spacing: 14) {
                 HStack(spacing: 10) {
-                    TextField(s.t("Nom de la disposition…", "Layout name…"), text: $newLayoutName)
-                        .font(.subheadline)
+                    XOSTextField(id: "home_layout_name", placeholder: s.t("Nom de la disposition…", "Layout name…"), text: $newLayoutName)
                         .padding(.horizontal, 14)
                         .frame(height: 44)
                         .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 14, sharp: 4, glowIntensity: 0.65)

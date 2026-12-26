@@ -93,12 +93,7 @@ struct BrowserView: View {
                     .font(.caption2)
                     .foregroundStyle(model.currentURLString.hasPrefix("https://") ? s.accentColor : .secondary)
 
-                TextField(s.t("Rechercher ou saisir une adresse", "Search or enter URL"), text: $addressText)
-                    .font(.subheadline)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .keyboardType(.URL)
-                    .submitLabel(.go)
+                XOSTextField(id: "browser_url", placeholder: s.t("Rechercher ou saisir une adresse", "Search or enter URL"), text: $addressText)
                     .focused($isEditingAddress)
                     .onSubmit {
                         submitAddress(addressText)

@@ -5,7 +5,7 @@ import PhotosUI
 /// Grandes cartes de réglages avec aperçu en direct en haut.
 /// Aucune option de réinitialisation du démarrage.
 private enum XOSSettingsPage: String, Identifiable {
-    case wifi, display, home, lock, notifications, general
+    case wifi, display, home, keyboard, lock, notifications, general
     var id: String { rawValue }
 }
 
@@ -201,6 +201,8 @@ struct SettingsView: View {
                 rowDivider
                 navRow(icon: "square.grid.2x2.fill", title: s.t("Écran d’accueil", "Home Screen"), page: .home)
                 rowDivider
+                navRow(icon: "keyboard", title: s.t("Clavier XOS", "XOS Keyboard"), page: .keyboard)
+                rowDivider
                 navRow(icon: "faceid", title: s.t("Écran verrouillé et Face ID", "Lock Screen & Face ID"), page: .lock)
                 rowDivider
                 navRow(icon: "bell.badge.fill", title: s.t("Notifications", "Notifications"), page: .notifications)
@@ -224,6 +226,7 @@ struct SettingsView: View {
             homeScreenCard
             navBarCard
             controlStyleCard
+        case .keyboard:
             keyboardStyleCard
         case .lock:
             lockScreenCard
@@ -244,7 +247,7 @@ struct SettingsView: View {
                         Text("\(s.dockAppIDs.count) / 4").fontWeight(.semibold)
                     }
                     Button {
-                        s.setDockAppIDs(["browser", "camera", "photos", "settings"])
+                        s.setDockAppIDs(["camera", "photos", "settings", "xstore"])
                     } label: {
                         Text(s.t("Réinitialiser le dock par défaut", "Reset default dock"))
                             .font(.caption.weight(.semibold))
@@ -356,13 +359,11 @@ struct SettingsView: View {
                     Text(s.t("Identité", "Identity"))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
-                    TextField(s.t("Nom", "Name"), text: $draftProfileName)
-                        .font(.subheadline)
+                    XOSTextField(id: "settings_profile_name", placeholder: s.t("Nom", "Name"), text: $draftProfileName)
                         .padding(.horizontal, 12)
                         .frame(height: 40)
                         .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 12, sharp: 3, glowIntensity: 0.45)
-                    TextField(s.t("Sous-titre", "Subtitle"), text: $draftProfileSubtitle)
-                        .font(.subheadline)
+                    XOSTextField(id: "settings_profile_subtitle", placeholder: s.t("Sous-titre", "Subtitle"), text: $draftProfileSubtitle)
                         .padding(.horizontal, 12)
                         .frame(height: 40)
                         .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 12, sharp: 3, glowIntensity: 0.45)
@@ -1142,28 +1143,91 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - Style du clavier XOS (A : Verre fumé / B : Néon minimaliste + aperçu du clic)
+    // MARK: - Section Clavier XOS (100 % XOS, zéro clavier iOS)
     private var keyboardStyleCard: some View {
         settingsCard(title: s.t("Clavier XOS", "XOS keyboard"), icon: "keyboard") {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 8) {
-                    pillOption(
-                        title: s.t("A — Verre fumé", "A — Smoked glass"),
-                        icon: nil,
-                        selected: s.keyboardStyle == .smokedGlass
-                    ) {
-                        XOSHaptics.select()
-                        s.setKeyboardStyle(.smokedGlass)
-                    }
-                    pillOption(
-                        title: s.t("B — Néon minimaliste", "B — Neon minimal"),
-                        icon: nil,
-                        selected: s.keyboardStyle == .neonMinimal
-                    ) {
-                        XOSHaptics.select()
-                        s.setKeyboardStyle(.neonMinimal)
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(s.t("Style visuel", "Visual style"))
+                        .font(.caption)
+                        .opacity(0.65)
+                    HStack(spacing: 8) {
+                        pillOption(
+                            title: s.t("A — Verre fumé", "A — Smoked glass"),
+                            icon: nil,
+                            selected: s.keyboardStyle == .smokedGlass
+                        ) {
+                            XOSHaptics.select()
+                            s.setKeyboardStyle(.smokedGlass)
+                        }
+                        pillOption(
+                            title: s.t("B — Néon minimaliste", "B — Neon minimal"),
+                            icon: nil,
+                            selected: s.keyboardStyle == .neonMinimal
+                        ) {
+                            XOSHaptics.select()
+                            s.setKeyboardStyle(.neonMinimal)
+                        }
                     }
                 }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(s.t("Disposition (choisie ici, sans bascule)", "Layout (chosen here, no switch key)"))
+                        .font(.caption)
+                        .opacity(0.65)
+                    HStack(spacing: 8) {
+                        pillOption(
+                            title: "AZERTY",
+                            icon: nil,
+                            selected: s.keyboardLayout == .azerty
+                        ) {
+                            XOSHaptics.select()
+                            s.setKeyboardLayout(.azerty)
+                        }
+                        pillOption(
+                            title: "QWERTY",
+                            icon: nil,
+                            selected: s.keyboardLayout == .qwerty
+                        ) {
+                            XOSHaptics.select()
+                            s.setKeyboardLayout(.qwerty)
+                        }
+                    }
+                }
+
+                VStack(spacing: 10) {
+                    Toggle(
+                        s.t("Ligne de chiffres (0–9)", "Number row (0–9)"),
+                        isOn: Binding(get: { s.keyboardShowNumberRow }, set: { s.setKeyboardShowNumberRow($0) })
+                    )
+                    .font(.subheadline)
+                    .tint(s.accentColor)
+
+                    Toggle(
+                        s.t("Barre de suggestions", "Suggestions bar"),
+                        isOn: Binding(get: { s.keyboardShowSuggestions }, set: { s.setKeyboardShowSuggestions($0) })
+                    )
+                    .font(.subheadline)
+                    .tint(s.accentColor)
+
+                    Toggle(
+                        s.t("Barre d’outils (coller, copier, effacer)", "Toolbar (paste, copy, clear)"),
+                        isOn: Binding(get: { s.keyboardShowToolbar }, set: { s.setKeyboardShowToolbar($0) })
+                    )
+                    .font(.subheadline)
+                    .tint(s.accentColor)
+
+                    Toggle(
+                        s.t("Bouton fermer le clavier", "Close keyboard button"),
+                        isOn: Binding(get: { s.keyboardShowCloseButton }, set: { s.setKeyboardShowCloseButton($0) })
+                    )
+                    .font(.subheadline)
+                    .tint(s.accentColor)
+                }
+
+                Text(s.t("Tu peux aussi fermer le clavier en touchant le vide au-dessus. Maintiens une lettre (e, a, c…) pour les accents.", "You can also dismiss the keyboard by tapping above it. Long-press a letter (e, a, c…) for accents."))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
 
                 XOSKeyboardPreview()
             }
@@ -1366,9 +1430,7 @@ struct SettingsView: View {
                          : s.t("Confirme le mot de passe", "Confirm password"))
                         .font(.system(size: 24, weight: .light))
 
-                    SecureField(s.t("Minimum 4 caractères", "At least 4 characters"), text: $passwordInput)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
+                    XOSTextField(id: "settings_lock_password", placeholder: s.t("Minimum 4 caractères", "At least 4 characters"), text: $passwordInput, isSecure: true)
                         .padding(16)
                         .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                         .padding(.horizontal, 26)

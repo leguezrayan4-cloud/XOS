@@ -70,8 +70,7 @@ struct PhotosView: View {
                     Image(systemName: "magnifyingglass")
                         .font(.subheadline)
                         .opacity(0.55)
-                    TextField(s.t("Rechercher…", "Search…"), text: $query)
-                        .font(.subheadline)
+                    XOSTextField(id: "photos_search", placeholder: s.t("Rechercher…", "Search…"), text: $query)
                     if !query.isEmpty {
                         Button { query = "" } label: {
                             Image(systemName: "xmark.circle.fill")
@@ -319,8 +318,7 @@ private struct PhotoDetailOverlay: View {
                         Text("\(item.isFrontCamera ? s.t("Caméra avant", "Front camera") : s.t("Caméra arrière", "Rear camera")) · \(item.filterName)\(item.flashUsed ? " · Flash" : "")")
                             .font(.caption2)
                             .foregroundStyle(.white.opacity(0.65))
-                        TextField(s.t("Ajouter une légende…", "Add a caption…"), text: $captionText)
-                            .font(.subheadline)
+                        XOSTextField(id: "photos_caption", placeholder: s.t("Ajouter une légende…", "Add a caption…"), text: $captionText)
                             .foregroundStyle(.white)
                             .padding(10)
                             .background(Color.white.opacity(0.1), in: XOSAsymmetricShape(corner: 12, sharp: 3))

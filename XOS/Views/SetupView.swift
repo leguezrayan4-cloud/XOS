@@ -306,9 +306,7 @@ struct SetupView: View {
                  : s.t("Confirme le mot de passe", "Confirm password"))
                 .font(.system(size: 24, weight: .light))
 
-            SecureField(s.t("Lettres et chiffres", "Letters and numbers"), text: $passwordInput)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
+            XOSTextField(id: "setup_password", placeholder: s.t("Lettres et chiffres", "Letters and numbers"), text: $passwordInput, isSecure: true)
                 .padding(16)
                 .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(s.accentColor.opacity(0.5)))

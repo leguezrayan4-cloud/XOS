@@ -93,9 +93,7 @@ struct XAIView: View {
 
                 // Barre de saisie glassmorphism
                 HStack(spacing: 10) {
-                    TextField(s.t("Demande à X-AI...", "Ask X-AI..."), text: $prompt)
-                        .focused($inputFocused)
-                        .submitLabel(.send)
+                    XOSTextField(id: "xai_prompt", placeholder: s.t("Demande à X-AI...", "Ask X-AI..."), text: $prompt)
                         .onSubmit { submit() }
                         .padding(.horizontal, 14)
                         .padding(.vertical, 12)

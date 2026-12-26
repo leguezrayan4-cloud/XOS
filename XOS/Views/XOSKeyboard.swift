@@ -1,9 +1,18 @@
 import SwiftUI
+import UIKit
 
 /// Styles de clavier propres à XOS (zéro clavier iOS)
 enum XOSKeyboardStyle: String, CaseIterable, Identifiable {
     case smokedGlass = "smokedGlass" // A — Verre fumé asymétrique
     case neonMinimal = "neonMinimal" // B — Néon minimaliste avec soulignement
+
+    var id: String { rawValue }
+}
+
+/// Disposition du clavier choisie dans Réglages → Clavier (pas de bouton de bascule sur le clavier)
+enum XOSKeyboardLayout: String, CaseIterable, Identifiable {
+    case azerty = "azerty"
+    case qwerty = "qwerty"
 
     var id: String { rawValue }
 }
@@ -43,6 +52,16 @@ final class XOSKeyboardManager: ObservableObject {
         onChangeHandler?(text)
     }
 
+    func replaceCurrentWord(with replacement: String) {
+        if let idx = text.lastIndex(where: { $0 == " " || $0 == "\n" }) {
+            let prefix = text[...idx]
+            text = String(prefix) + replacement + " "
+        } else {
+            text = replacement + " "
+        }
+        onChangeHandler?(text)
+    }
+
     func backspace() {
         guard !text.isEmpty else { return }
         text.removeLast()
@@ -52,6 +71,17 @@ final class XOSKeyboardManager: ObservableObject {
     func clear() {
         text = ""
         onChangeHandler?("")
+    }
+
+    func copyAll() {
+        guard !isSecure, !text.isEmpty else { return }
+        UIPasteboard.general.string = text
+    }
+
+    func paste() {
+        guard let clip = UIPasteboard.general.string, !clip.isEmpty else { return }
+        text.append(clip)
+        onChangeHandler?(text)
     }
 
     func submit() {
@@ -144,7 +174,7 @@ struct XOSTextField: View {
     }
 }
 
-/// Touche individuelle animée (aperçu tactile du clic inclus)
+/// Touche individuelle XOS (taille intermédiaire confortable 47 pt entre iOS et Android + vibration légère + appui long accents)
 private struct XOSKeyButton: View {
     let label: String
     var systemImage: String? = nil
@@ -153,41 +183,105 @@ private struct XOSKeyButton: View {
     var isDark: Bool
     var isAccent: Bool = false
     var isActive: Bool = false
-    var height: CGFloat = 42
+    var height: CGFloat = 47
+    var accents: [String] = []
+    var onLongAccent: ((String) -> Void)? = nil
     let action: () -> Void
 
     @State private var isPressed = false
+    @State private var showAccents = false
 
     var body: some View {
-        Button {
-            XOSHaptics.light()
-            isPressed = true
-            action()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.11) {
-                withAnimation(.easeOut(duration: 0.14)) {
-                    isPressed = false
+        ZStack(alignment: .top) {
+            Button {
+                if showAccents {
+                    showAccents = false
+                    return
                 }
-            }
-        } label: {
-            Group {
-                if let systemImage {
-                    Image(systemName: systemImage)
-                        .font(.system(size: 15, weight: .semibold))
-                } else {
-                    Text(label)
-                        .font(.system(size: label.count > 1 ? 13 : 17, weight: isAccent ? .semibold : .medium, design: .rounded))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
+                XOSHaptics.light()
+                isPressed = true
+                action()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.11) {
+                    withAnimation(.easeOut(duration: 0.14)) {
+                        isPressed = false
+                    }
                 }
+            } label: {
+                keyContent
+                    .foregroundStyle(foregroundColor)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: height)
+                    .background(keyBackground)
+                    .scaleEffect(isPressed ? 0.92 : 1.0)
+                    .shadow(
+                        color: (isPressed || isAccent || isActive) ? accent.opacity(isPressed ? 0.72 : 0.28) : .clear,
+                        radius: isPressed ? 9 : 4
+                    )
             }
-            .foregroundStyle(foregroundColor)
-            .frame(maxWidth: .infinity)
-            .frame(height: height)
-            .background(keyBackground)
-            .scaleEffect(isPressed ? 0.91 : 1.0)
-            .shadow(color: (isPressed || isAccent || isActive) ? accent.opacity(isPressed ? 0.72 : 0.30) : .clear, radius: isPressed ? 10 : 4)
+            .buttonStyle(.plain)
+            .simultaneousGesture(
+                LongPressGesture(minimumDuration: 0.34)
+                    .onEnded { _ in
+                        guard !accents.isEmpty else { return }
+                        XOSHaptics.light()
+                        withAnimation(.spring(response: 0.22, dampingFraction: 0.82)) {
+                            showAccents = true
+                        }
+                    }
+            )
+
+            if showAccents && !accents.isEmpty {
+                accentPopup
+                    .offset(y: -(height + 8))
+                    .zIndex(50)
+            }
         }
-        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private var keyContent: some View {
+        if let systemImage {
+            Image(systemName: systemImage)
+                .font(.system(size: 16, weight: .semibold))
+        } else {
+            Text(label)
+                .font(.system(size: label.count > 1 ? 13 : 18, weight: isAccent ? .semibold : .medium, design: .rounded))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+    }
+
+    private var accentPopup: some View {
+        HStack(spacing: 4) {
+            ForEach(accents, id: \.self) { ch in
+                Button {
+                    XOSHaptics.light()
+                    showAccents = false
+                    onLongAccent?(ch)
+                } label: {
+                    Text(ch)
+                        .font(.system(size: 17, weight: .semibold, design: .rounded))
+                        .foregroundStyle(isDark ? .white : .black)
+                        .frame(width: 34, height: 38)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(accent.opacity(0.24))
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(5)
+        .background(
+            XOSAsymmetricShape(corner: 12, sharp: 3)
+                .fill(isDark ? Color(hex: "141923").opacity(0.98) : Color.white.opacity(0.98))
+                .overlay(
+                    XOSAsymmetricShape(corner: 12, sharp: 3)
+                        .stroke(accent.opacity(0.75), lineWidth: 1)
+                )
+        )
+        .shadow(color: .black.opacity(0.32), radius: 10, y: 4)
+        .transition(.scale(scale: 0.85).combined(with: .opacity))
     }
 
     private var foregroundColor: Color {
@@ -205,7 +299,7 @@ private struct XOSKeyButton: View {
             return accent.opacity(0.45)
         }
         if isAccent {
-            return accent.opacity(isDark ? 0.32 : 0.25)
+            return accent.opacity(isDark ? 0.34 : 0.25)
         }
         if isActive {
             return accent.opacity(0.22)
@@ -231,13 +325,13 @@ private struct XOSKeyButton: View {
     private var keyBackground: some View {
         switch style {
         case .smokedGlass:
-            let shape = XOSAsymmetricShape(corner: 9, sharp: 3)
+            let shape = XOSAsymmetricShape(corner: 10, sharp: 3)
             let lineWidth: CGFloat = isPressed ? 1.5 : 0.9
             shape
                 .fill(smokedFillColor)
                 .overlay(shape.stroke(smokedStrokeColor, lineWidth: lineWidth))
         case .neonMinimal:
-            let barHeight: CGFloat = isPressed ? 2.5 : 1.3
+            let barHeight: CGFloat = isPressed ? 2.5 : 1.4
             let glowOpacity: Double = isPressed ? 0.9 : 0.35
             let glowRadius: CGFloat = isPressed ? 6 : 2
             let bgColor: Color = isPressed ? accent.opacity(0.16) : .clear
@@ -253,125 +347,225 @@ private struct XOSKeyButton: View {
     }
 }
 
-/// Clavier complet AZERTY 100 % XOS
+/// Clavier complet 100 % XOS (aucun clavier iOS, aucun bandeau de prévisualisation)
 struct XOSKeyboardView: View {
     @EnvironmentObject var s: XOSState
     @ObservedObject var manager: XOSKeyboardManager
 
     @State private var isShift: Bool = false
     @State private var showNumbers: Bool = false
+    @State private var showEmojis: Bool = false
+    @State private var emojiCategory: Int = 0
 
-    private let row1Letters = ["A", "Z", "E", "R", "T", "Y", "U", "I", "O", "P"]
-    private let row2Letters = ["Q", "S", "D", "F", "G", "H", "J", "K", "L", "M"]
-    private let row3Letters = ["W", "X", "C", "V", "B", "N"]
+    // Dispositions choisies dans Réglages → Clavier
+    private let azertyRow1 = ["A", "Z", "E", "R", "T", "Y", "U", "I", "O", "P"]
+    private let azertyRow2 = ["Q", "S", "D", "F", "G", "H", "J", "K", "L", "M"]
+    private let azertyRow3 = ["W", "X", "C", "V", "B", "N"]
 
-    private let row1Nums = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]
+    private let qwertyRow1 = ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"]
+    private let qwertyRow2 = ["A", "S", "D", "F", "G", "H", "J", "K", "L"]
+    private let qwertyRow3 = ["Z", "X", "C", "V", "B", "N", "M"]
+
+    private let rowNums = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]
     private let row2Nums = ["-", "/", ":", ";", "(", ")", "€", "&", "@", "\""]
     private let row3Nums = [".", ",", "?", "!", "'", "#"]
 
+    private let frDictionary = [
+        "bonjour", "merci", "salut", "comment", "super", "réglages", "clavier",
+        "accueil", "écran", "système", "application", "message", "photo", "musique",
+        "calendrier", "météo", "recherche", "fichier", "nouveau", "aujourd'hui",
+        "demain", "maison", "rapide", "fluide", "batterie", "connexion", "wifi"
+    ]
+    private let enDictionary = [
+        "hello", "thanks", "please", "settings", "keyboard", "screen", "system",
+        "home", "search", "music", "files", "calendar", "weather", "message",
+        "photo", "today", "tomorrow", "quick", "smooth", "battery", "network"
+    ]
+
+    private let emojiCategories: [(icon: String, items: [String])] = [
+        ("face.smiling", ["😀", "😄", "😁", "😊", "😉", "😍", "😎", "🤩", "🥳", "😅", "😂", "🥲", "🤔", "😴", "😮", "😢"]),
+        ("hand.thumbsup", ["👍", "👎", "👏", "🙌", "🙏", "🤝", "✌️", "🤞", "👌", "💪", "👋", "🫶", "☝️", "👀", "🔥", "✨"]),
+        ("heart.fill", ["❤️", "🧡", "💛", "💚", "💙", "💜", "🤍", "🖤", "💯", "⭐", "🌟", "⚡️", "💫", "🎉", "🎊", "🚀"]),
+        ("globe.europe.africa", ["🌍", "☀️", "🌙", "⛅️", "🌧️", "🌈", "🌊", "🏔️", "📱", "💻", "🎧", "📷", "☕️", "🍕", "🎵", "🎮"])
+    ]
+
+    private var row1Letters: [String] { s.keyboardLayout == .azerty ? azertyRow1 : qwertyRow1 }
+    private var row2Letters: [String] { s.keyboardLayout == .azerty ? azertyRow2 : qwertyRow2 }
+    private var row3Letters: [String] { s.keyboardLayout == .azerty ? azertyRow3 : qwertyRow3 }
+
+    private func accents(for letter: String) -> [String] {
+        switch letter.lowercased() {
+        case "a": return isShift ? ["À", "Â", "Ä", "Æ"] : ["à", "â", "ä", "æ"]
+        case "e": return isShift ? ["É", "È", "Ê", "Ë"] : ["é", "è", "ê", "ë"]
+        case "i": return isShift ? ["Î", "Ï"] : ["î", "ï"]
+        case "o": return isShift ? ["Ô", "Ö", "Œ"] : ["ô", "ö", "œ"]
+        case "u": return isShift ? ["Ù", "Û", "Ü"] : ["ù", "û", "ü"]
+        case "c": return isShift ? ["Ç"] : ["ç"]
+        case "n": return isShift ? ["Ñ"] : ["ñ"]
+        case "y": return isShift ? ["Ÿ"] : ["ÿ"]
+        default: return []
+        }
+    }
+
+    private var suggestions: [String] {
+        guard !manager.isSecure else { return [] }
+        let dict = s.keyboardLayout == .azerty ? frDictionary : enDictionary
+        let currentWord: String = {
+            if let idx = manager.text.lastIndex(where: { $0 == " " || $0 == "\n" }) {
+                return String(manager.text[manager.text.index(after: idx)...]).lowercased()
+            }
+            return manager.text.lowercased()
+        }()
+        if currentWord.isEmpty {
+            return Array(dict.prefix(3))
+        }
+        let matches = dict.filter { $0.hasPrefix(currentWord) && $0 != currentWord }
+        return Array(matches.prefix(3))
+    }
+
     var body: some View {
         VStack(spacing: 8) {
-            // Petite barre de saisie + bouton masquer le clavier
-            HStack(spacing: 10) {
-                Text(manager.text.isEmpty ? manager.placeholder : (manager.isSecure ? String(repeating: "•", count: manager.text.count) : manager.text))
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(manager.text.isEmpty ? Color.secondary : (s.isDark ? Color.white : Color.black))
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                Button {
-                    XOSHaptics.light()
-                    manager.dismiss()
-                } label: {
-                    Image(systemName: "keyboard.chevron.compact.down")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(s.accentColor)
-                        .frame(width: 34, height: 28)
-                        .background(
-                            XOSAsymmetricShape(corner: 8, sharp: 2)
-                                .fill(s.accentColor.opacity(0.16))
-                        )
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.horizontal, 10)
-            .padding(.top, 2)
-
-            // Ligne 1
-            HStack(spacing: 5) {
-                ForEach(showNumbers ? row1Nums : row1Letters, id: \.self) { k in
-                    let out = showNumbers ? k : (isShift ? k.uppercased() : k.lowercased())
-                    XOSKeyButton(label: out, style: s.keyboardStyle, accent: s.accentColor, isDark: s.isDark) {
-                        manager.insert(out)
-                        if isShift && !showNumbers { isShift = false }
-                    }
-                }
+            if s.keyboardShowSuggestions || s.keyboardShowToolbar || s.keyboardShowCloseButton {
+                topUtilityRow
             }
 
-            // Ligne 2
-            HStack(spacing: 5) {
-                ForEach(showNumbers ? row2Nums : row2Letters, id: \.self) { k in
-                    let out = showNumbers ? k : (isShift ? k.uppercased() : k.lowercased())
-                    XOSKeyButton(label: out, style: s.keyboardStyle, accent: s.accentColor, isDark: s.isDark) {
-                        manager.insert(out)
-                        if isShift && !showNumbers { isShift = false }
-                    }
-                }
-            }
-
-            // Ligne 3
-            HStack(spacing: 5) {
-                XOSKeyButton(
-                    label: "",
-                    systemImage: showNumbers ? "abc" : (isShift ? "shift.fill" : "shift"),
-                    style: s.keyboardStyle,
-                    accent: s.accentColor,
-                    isDark: s.isDark,
-                    isActive: !showNumbers && isShift
-                ) {
-                    if showNumbers {
-                        showNumbers = false
-                    } else {
-                        isShift.toggle()
-                    }
-                }
-                .frame(width: 44)
-
-                ForEach(showNumbers ? row3Nums : row3Letters, id: \.self) { k in
-                    let out = showNumbers ? k : (isShift ? k.uppercased() : k.lowercased())
-                    XOSKeyButton(label: out, style: s.keyboardStyle, accent: s.accentColor, isDark: s.isDark) {
-                        manager.insert(out)
-                        if isShift && !showNumbers { isShift = false }
+            if showEmojis {
+                emojiPanel
+            } else {
+                if s.keyboardShowNumberRow && !showNumbers {
+                    HStack(spacing: 5) {
+                        ForEach(rowNums, id: \.self) { n in
+                            XOSKeyButton(label: n, style: s.keyboardStyle, accent: s.accentColor, isDark: s.isDark, height: 40) {
+                                manager.insert(n)
+                            }
+                        }
                     }
                 }
 
-                XOSKeyButton(
-                    label: "",
-                    systemImage: "delete.left",
-                    style: s.keyboardStyle,
-                    accent: s.accentColor,
-                    isDark: s.isDark
-                ) {
-                    manager.backspace()
+                // Ligne 1
+                HStack(spacing: 5.5) {
+                    ForEach(showNumbers ? rowNums : row1Letters, id: \.self) { k in
+                        let out = showNumbers ? k : (isShift ? k.uppercased() : k.lowercased())
+                        XOSKeyButton(
+                            label: out,
+                            style: s.keyboardStyle,
+                            accent: s.accentColor,
+                            isDark: s.isDark,
+                            accents: showNumbers ? [] : accents(for: k),
+                            onLongAccent: { ch in
+                                manager.insert(ch)
+                                if isShift { isShift = false }
+                            }
+                        ) {
+                            manager.insert(out)
+                            if isShift && !showNumbers { isShift = false }
+                        }
+                    }
                 }
-                .frame(width: 44)
+
+                // Ligne 2
+                HStack(spacing: 5.5) {
+                    ForEach(showNumbers ? row2Nums : row2Letters, id: \.self) { k in
+                        let out = showNumbers ? k : (isShift ? k.uppercased() : k.lowercased())
+                        XOSKeyButton(
+                            label: out,
+                            style: s.keyboardStyle,
+                            accent: s.accentColor,
+                            isDark: s.isDark,
+                            accents: showNumbers ? [] : accents(for: k),
+                            onLongAccent: { ch in
+                                manager.insert(ch)
+                                if isShift { isShift = false }
+                            }
+                        ) {
+                            manager.insert(out)
+                            if isShift && !showNumbers { isShift = false }
+                        }
+                    }
+                }
+                .padding(.horizontal, (!showNumbers && s.keyboardLayout == .qwerty) ? 16 : 0)
+
+                // Ligne 3
+                HStack(spacing: 5.5) {
+                    XOSKeyButton(
+                        label: "",
+                        systemImage: showNumbers ? "abc" : (isShift ? "shift.fill" : "shift"),
+                        style: s.keyboardStyle,
+                        accent: s.accentColor,
+                        isDark: s.isDark,
+                        isActive: !showNumbers && isShift
+                    ) {
+                        if showNumbers {
+                            showNumbers = false
+                        } else {
+                            isShift.toggle()
+                        }
+                    }
+                    .frame(width: 46)
+
+                    ForEach(showNumbers ? row3Nums : row3Letters, id: \.self) { k in
+                        let out = showNumbers ? k : (isShift ? k.uppercased() : k.lowercased())
+                        XOSKeyButton(
+                            label: out,
+                            style: s.keyboardStyle,
+                            accent: s.accentColor,
+                            isDark: s.isDark,
+                            accents: showNumbers ? [] : accents(for: k),
+                            onLongAccent: { ch in
+                                manager.insert(ch)
+                                if isShift { isShift = false }
+                            }
+                        ) {
+                            manager.insert(out)
+                            if isShift && !showNumbers { isShift = false }
+                        }
+                    }
+
+                    XOSKeyButton(
+                        label: "",
+                        systemImage: "delete.left",
+                        style: s.keyboardStyle,
+                        accent: s.accentColor,
+                        isDark: s.isDark
+                    ) {
+                        manager.backspace()
+                    }
+                    .frame(width: 46)
+                }
             }
 
-            // Ligne 4 : ?123 | Espace | . | Entrée
+            // Ligne 4 : ?123 | Emoji | Espace | . | Entrée
             HStack(spacing: 6) {
                 XOSKeyButton(
-                    label: showNumbers ? "ABC" : "?123",
+                    label: (showNumbers || showEmojis) ? "ABC" : "?123",
                     style: s.keyboardStyle,
                     accent: s.accentColor,
                     isDark: s.isDark,
-                    isActive: showNumbers
+                    isActive: showNumbers || showEmojis
                 ) {
-                    showNumbers.toggle()
+                    if showEmojis {
+                        showEmojis = false
+                    } else {
+                        showNumbers.toggle()
+                    }
                 }
-                .frame(width: 56)
+                .frame(width: 54)
 
                 XOSKeyButton(
-                    label: s.t("Espace", "Space"),
+                    label: "",
+                    systemImage: showEmojis ? "keyboard" : "face.smiling",
+                    style: s.keyboardStyle,
+                    accent: s.accentColor,
+                    isDark: s.isDark,
+                    isActive: showEmojis
+                ) {
+                    showNumbers = false
+                    showEmojis.toggle()
+                }
+                .frame(width: 42)
+
+                XOSKeyButton(
+                    label: s.keyboardLayout == .azerty ? "Espace" : "Space",
                     style: s.keyboardStyle,
                     accent: s.accentColor,
                     isDark: s.isDark
@@ -387,7 +581,7 @@ struct XOSKeyboardView: View {
                 ) {
                     manager.insert(".")
                 }
-                .frame(width: 38)
+                .frame(width: 36)
 
                 XOSKeyButton(
                     label: "",
@@ -399,7 +593,7 @@ struct XOSKeyboardView: View {
                 ) {
                     manager.submit()
                 }
-                .frame(width: 58)
+                .frame(width: 56)
             }
         }
         .padding(.horizontal, 8)
@@ -416,6 +610,127 @@ struct XOSKeyboardView: View {
         .shadow(color: .black.opacity(0.35), radius: 20, y: -6)
         .padding(.horizontal, 6)
     }
+
+    private var topUtilityRow: some View {
+        HStack(spacing: 6) {
+            if s.keyboardShowSuggestions && !suggestions.isEmpty {
+                HStack(spacing: 6) {
+                    ForEach(suggestions, id: \.self) { word in
+                        Button {
+                            XOSHaptics.light()
+                            manager.replaceCurrentWord(with: word)
+                        } label: {
+                            Text(word)
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(s.isDark ? .white : .black)
+                                .lineLimit(1)
+                                .padding(.horizontal, 10)
+                                .frame(height: 30)
+                                .background(
+                                    Capsule()
+                                        .fill(s.isDark ? Color.white.opacity(0.09) : Color.black.opacity(0.06))
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                Spacer(minLength: 0)
+            }
+
+            if s.keyboardShowToolbar {
+                utilityIcon("doc.on.clipboard") { manager.paste() }
+                if !manager.isSecure && !manager.text.isEmpty {
+                    utilityIcon("doc.on.doc") { manager.copyAll() }
+                }
+                if !manager.text.isEmpty {
+                    utilityIcon("trash") { manager.clear() }
+                }
+            }
+
+            if s.keyboardShowCloseButton {
+                Button {
+                    XOSHaptics.light()
+                    manager.dismiss()
+                } label: {
+                    Image(systemName: "keyboard.chevron.compact.down")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(s.accentColor)
+                        .frame(width: 34, height: 30)
+                        .background(
+                            XOSAsymmetricShape(corner: 8, sharp: 2)
+                                .fill(s.accentColor.opacity(0.16))
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 4)
+        .padding(.bottom, 2)
+    }
+
+    private func utilityIcon(_ symbol: String, action: @escaping () -> Void) -> some View {
+        Button {
+            XOSHaptics.light()
+            action()
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(s.isDark ? .white.opacity(0.8) : .black.opacity(0.75))
+                .frame(width: 30, height: 30)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(s.isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.06))
+                )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var emojiPanel: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                ForEach(Array(emojiCategories.enumerated()), id: \.offset) { idx, cat in
+                    Button {
+                        XOSHaptics.light()
+                        emojiCategory = idx
+                    } label: {
+                        Image(systemName: cat.icon)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(emojiCategory == idx ? s.accentColor : Color.secondary)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 30)
+                            .background(
+                                Capsule()
+                                    .fill(emojiCategory == idx ? s.accentColor.opacity(0.18) : Color.clear)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            let items = emojiCategories[emojiCategory].items
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 8), spacing: 6) {
+                ForEach(items, id: \.self) { emoji in
+                    Button {
+                        XOSHaptics.light()
+                        manager.insert(emoji)
+                    } label: {
+                        Text(emoji)
+                            .font(.system(size: 24))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 40)
+                            .background(
+                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .fill(s.isDark ? Color.white.opacity(0.06) : Color.black.opacity(0.04))
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(.vertical, 4)
+    }
 }
 
 /// Aperçu interactif du clavier (avec vrai aperçu du clic dans Réglages)
@@ -423,7 +738,9 @@ struct XOSKeyboardPreview: View {
     @EnvironmentObject var s: XOSState
     @State private var lastTyped: String = ""
 
-    private let sampleRow = ["A", "Z", "E", "R", "T", "Y"]
+    private var sampleRow: [String] {
+        s.keyboardLayout == .azerty ? ["A", "Z", "E", "R", "T", "Y"] : ["Q", "W", "E", "R", "T", "Y"]
+    }
 
     var body: some View {
         VStack(spacing: 8) {
@@ -452,7 +769,7 @@ struct XOSKeyboardPreview: View {
                         style: s.keyboardStyle,
                         accent: s.accentColor,
                         isDark: s.isDark,
-                        height: 36
+                        height: 40
                     ) {
                         lastTyped.append(k)
                         if lastTyped.count > 18 {

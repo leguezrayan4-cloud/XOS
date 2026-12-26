@@ -113,8 +113,7 @@ struct NotesView: View {
                 Image(systemName: "magnifyingglass")
                     .font(.subheadline)
                     .opacity(0.55)
-                TextField(s.t("Rechercher…", "Search…"), text: $query)
-                    .font(.subheadline)
+                XOSTextField(id: "notes_search", placeholder: s.t("Rechercher…", "Search…"), text: $query)
                 if !query.isEmpty {
                     Button { query = "" } label: {
                         Image(systemName: "xmark.circle.fill")
@@ -386,8 +385,7 @@ private struct NoteEditorView: View {
             .padding(.horizontal, 18)
 
             // Champs
-            TextField(s.t("Titre", "Title"), text: $note.title)
-                .font(.title2.weight(.semibold))
+            XOSTextField(id: "note_title", placeholder: s.t("Titre", "Title"), text: $note.title)
                 .padding(.horizontal, 20)
                 .padding(.top, 6)
                 .onChange(of: note.title) { _ in s.persistNotes() }

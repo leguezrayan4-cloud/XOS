@@ -359,8 +359,7 @@ private struct WeatherCitySearchSheet: View {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
                         .opacity(0.55)
-                    TextField(s.t("Rechercher une ville…", "Search a city…"), text: $query)
-                        .submitLabel(.search)
+                    XOSTextField(id: "weather_city_search", placeholder: s.t("Rechercher une ville…", "Search a city…"), text: $query)
                         .onSubmit {
                             Task { await search() }
                         }

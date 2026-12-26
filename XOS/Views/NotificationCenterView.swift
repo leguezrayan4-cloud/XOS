@@ -433,7 +433,8 @@ struct NotificationCenterView: View {
         ZStack {
             Rectangle()
                 .fill(.ultraThinMaterial)
-                .overlay(Color.black.opacity(s.isDark ? 0.14 : 0.05))
+                .overlay(Color.black.opacity(s.isDark ? 0.52 : 0.30))
+                .opacity(max(0.08, 1.0 - lockProgress * 0.88))
                 .ignoresSafeArea()
                 .onTapGesture {
                     withAnimation(.spring(response: 0.36, dampingFraction: 0.88)) {
@@ -463,11 +464,12 @@ struct NotificationCenterView: View {
                             .shadow(color: .black.opacity(0.24), radius: 10, y: 3)
                     }
                     .padding(.top, 58)
-                    .scaleEffect(1.0 + min(0.06, pullDownOffset / 1800.0))
-                    .offset(y: min(68, pullDownOffset * 0.44))
+                    .scaleEffect(1.0 + min(0.05, pullDownOffset / 2000.0))
+                    .offset(y: min(72, pullDownOffset * 0.46))
                 }
 
-                // En-tête façon iOS (discret au-dessus de la pile)
+                // En-tête façon iOS (glisse et s'efface proprement pendant le passage vers l'écran verrouillé)
+                VStack(spacing: 12) {
                 HStack(alignment: .center) {
                     Text(s.t("Centre de notifications", "Notification Center"))
                         .font(.subheadline.weight(.semibold))
@@ -527,14 +529,17 @@ struct NotificationCenterView: View {
                     }
                 }
 
+                }
+                .opacity(max(0.0, 1.0 - lockProgress * 1.25))
+                .offset(y: min(55, pullDownOffset * 0.35))
+
                 // Barre inférieure façon iOS pour remonter
                 Capsule()
                     .fill(Color.primary.opacity(0.32))
                     .frame(width: 134, height: 5)
                     .padding(.bottom, 10)
+                    .opacity(max(0.0, 1.0 - lockProgress * 1.4))
             }
-            .opacity(max(0.35, 1.0 - lockProgress * 0.52))
-            .offset(y: min(26, pullDownOffset * 0.14))
         }
         .simultaneousGesture(
             DragGesture(minimumDistance: 16)

@@ -263,8 +263,17 @@ struct RootView: View {
 
                 // Clavier global 100 % XOS (Style A Verre fumé / Style B Néon minimaliste)
                 if s.keyboard.isVisible {
+                    Color.black.opacity(0.001)
+                        .ignoresSafeArea()
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            XOSHaptics.light()
+                            s.keyboard.dismiss()
+                        }
+                        .zIndex(69)
+
                     VStack {
-                        Spacer()
+                        Spacer(minLength: 0)
                         XOSKeyboardView(manager: s.keyboard)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
