@@ -14,6 +14,8 @@ struct LockView: View {
     @State private var unlockDragY: CGFloat = 0
     @State private var isBiometricRunning = false
     @State private var lockIconUnlocked = false
+    @State private var barIsActive = false
+    @State private var barIdleWork: DispatchWorkItem? = nil
 
     var body: some View {
         ZStack {
@@ -104,14 +106,15 @@ struct LockView: View {
             .gesture(
                 DragGesture(minimumDistance: 12)
                     .onChanged { v in
+                        wakeLockBar()
                         guard v.translation.height < 0 else {
                             unlockDragY = 0
                             return
                         }
-                        unlockDragY = v.translation.height
+                        unlockDragY = max(-76, v.translation.height * 0.65)
                     }
                     .onEnded { v in
-                        let shouldUnlock = v.translation.height < -100 || v.predictedEndTranslation.height < -220
+                        let shouldUnlock = v.translation.height < -90 || v.predictedEndTranslation.height < -200
                         if shouldUnlock {
                             XOSHaptics.medium()
                             withAnimation(.spring(response: 0.26, dampingFraction: 0.88)) {
@@ -126,23 +129,25 @@ struct LockView: View {
                     }
             )
 
-            // Message d'aide affiché la première fois à côté du Coin X
-            if !s.hasSeenCornerUnlockHint {
-                HStack(spacing: 6) {
-                    Text(s.t("Glisse vers le haut pour déverrouiller", "Swipe up to unlock"))
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.white.opacity(0.92))
-                    Image(systemName: "arrow.up")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(s.accentColor)
+            // Barre inférieure vivante et bornée dans sa zone (ne dépasse jamais la limite)
+            VStack {
+                Spacer()
+                ZStack {
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .fill(Color.white.opacity(barIsActive ? 0.92 : 0.34))
+                        .frame(width: barIsActive ? 144 : 112, height: 5)
+                        .shadow(color: s.accentColor.opacity(barIsActive ? 0.55 : 0.0), radius: 8)
+                        .offset(y: max(-22, unlockDragY * 0.28))
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
-                .xosCard(isDark: true, accent: s.accentColor, corner: 14, sharp: 4, glowIntensity: 0.85)
-                .padding(.trailing, 54)
-                .padding(.bottom, 18)
-                .allowsHitTesting(false)
-                .transition(.opacity.combined(with: .move(edge: .trailing)))
+                .frame(maxWidth: .infinity)
+                .frame(height: 34, alignment: .bottom)
+                .padding(.bottom, 10)
+            }
+            .allowsHitTesting(false)
+            .animation(.spring(response: 0.28, dampingFraction: 0.84), value: barIsActive)
+            .animation(.interactiveSpring(response: 0.18, dampingFraction: 0.86), value: unlockDragY)
+            .onAppear {
+                wakeLockBar()
             }
         }
     }
@@ -290,6 +295,16 @@ struct LockView: View {
             Spacer()
         }
         .padding(.bottom, 28)
+    }
+
+    private func wakeLockBar() {
+        barIsActive = true
+        barIdleWork?.cancel()
+        let work = DispatchWorkItem {
+            barIsActive = false
+        }
+        barIdleWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.8, execute: work)
     }
 
     private func attemptUnlock() {

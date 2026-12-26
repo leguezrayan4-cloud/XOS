@@ -66,7 +66,7 @@ struct HomeView: View {
                         .transition(.move(edge: .top).combined(with: .opacity))
 
                 } else {
-                    Spacer().frame(height: 56)
+                    Spacer().frame(height: 44)
                 }
 
                 // Zone de pages
@@ -124,16 +124,18 @@ struct HomeView: View {
                     )
                 }
 
-                if currentPage >= 0 || s.isHomeEditing {
-                    // Points de page style iOS au-dessus du dock
+                // Dock et points de page gardent une opacité fluide sans redimensionner le TabView pendant le glissement
+                VStack(spacing: 0) {
                     if pageCount > 1 {
                         HStack(spacing: 7) {
                             ForEach(0..<pageCount, id: \.self) { idx in
                                 Circle()
-                                    .fill(idx == safePage ? Color.white : Color.white.opacity(0.35))
+                                    .fill(idx == safePage
+                                          ? (s.isDark ? Color.white : Color.black.opacity(0.82))
+                                          : (s.isDark ? Color.white.opacity(0.35) : Color.black.opacity(0.24)))
                                     .frame(width: 7, height: 7)
                                     .onTapGesture {
-                                        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                                        withAnimation(XOSMotion.shared.micro) {
                                             currentPage = idx
                                         }
                                     }
@@ -146,11 +148,13 @@ struct HomeView: View {
                         Spacer().frame(height: 12)
                     }
 
-                    // Dock personnalisable (visible aussi en mode édition)
                     homeDock(tileSize: min(60, tileSize))
                         .padding(.horizontal, horizontalPadding)
                         .padding(.bottom, 12)
                 }
+                .opacity((currentPage >= 0 || s.isHomeEditing) ? 1.0 : 0.0)
+                .allowsHitTesting(currentPage >= 0 || s.isHomeEditing)
+                .animation(XOSMotion.shared.micro, value: currentPage)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .onChange(of: pageCount) { newCount in
@@ -250,6 +254,7 @@ struct HomeView: View {
         let startSlot = pageIndex * slotsPerPage
 
         return VStack(spacing: 0) {
+            Spacer().frame(height: 16)
             LazyVGrid(columns: gridItems, spacing: rowSpacing) {
                 ForEach(0..<slotsPerPage, id: \.self) { localIdx in
                     let globalSlot = startSlot + localIdx

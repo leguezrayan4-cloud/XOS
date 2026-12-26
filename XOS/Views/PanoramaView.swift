@@ -34,7 +34,7 @@ struct PanoramaView: View {
             }
         }
         emptyAutoCloseWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
     }
 
     private func cancelEmptyAutoClose() {

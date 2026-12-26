@@ -44,7 +44,7 @@ struct RootView: View {
                     ZStack {
                         // Écran d'accueil (toujours prêt derrière les apps ouvertes)
                         HomeView()
-                            .padding(.top, 38)
+                            .padding(.top, 46)
                             .opacity(s.openAppID == nil ? 1 : 0.0)
                             .scaleEffect(s.openAppID == nil ? 1.0 : 0.92)
                             .transition(.scale(scale: 0.88).combined(with: .opacity))
@@ -175,6 +175,7 @@ struct RootView: View {
 
                     }
                     .scaleEffect(1.0 - (s.showCC || s.showNC ? 0.03 : Double(topDragProgress) * 0.03))
+                    .modifier(XOSKeyboardLiftModifier(manager: s.keyboard, screenHeight: geo.size.height))
 
                     // Centre de notifications (hors scaleEffect : couvre 100 % des bords sans bande noire)
                     if s.showNC || (topDragKind == .nc && topDragProgress > 0.01) {
@@ -395,7 +396,7 @@ private struct XOSStatusBar: View {
     var body: some View {
         TimelineView(.everyMinute) { ctx in
             let level = batteryPercent()
-            let onDark = s.isDark || s.showPano || s.openAppID == nil
+            let onDark = s.isDark || s.showPano
             let fg: Color = onDark ? .white : .black
 
             HStack(spacing: 8) {
@@ -611,6 +612,30 @@ private struct XOSAppSnapshotHost<Content: View>: UIViewControllerRepresentable 
 
 
 /// Observe directement `XOSKeyboardManager` pour afficher le clavier instantanément au premier tap.
+/// Remonte automatiquement l'écran courant uniquement si le champ actif risque d'être masqué par le clavier.
+private struct XOSKeyboardLiftModifier: ViewModifier {
+    @ObservedObject var manager: XOSKeyboardManager
+    @ObservedObject private var motion = XOSMotion.shared
+    let screenHeight: CGFloat
+
+    private var liftOffset: CGFloat {
+        guard manager.isVisible else { return 0 }
+        let keyboardEstimatedHeight: CGFloat = 315
+        let keyboardTopY = screenHeight - keyboardEstimatedHeight
+        let clearance: CGFloat = 18
+        if manager.activeFieldGlobalY > 0 && manager.activeFieldGlobalY + clearance > keyboardTopY {
+            return -min(keyboardEstimatedHeight * 0.85, (manager.activeFieldGlobalY + clearance) - keyboardTopY)
+        }
+        return 0
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .offset(y: liftOffset)
+            .animation(motion.micro, value: liftOffset)
+    }
+}
+
 private struct XOSKeyboardOverlayHost: View {
     @ObservedObject var manager: XOSKeyboardManager
     @ObservedObject private var motion = XOSMotion.shared

@@ -131,7 +131,7 @@ struct XOSSearchView: View {
             .scrollIndicators(.hidden)
         }
         .padding(.horizontal, 16)
-        .padding(.top, 12)
+        .padding(.top, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
@@ -170,13 +170,28 @@ struct XOSSearchView: View {
     /// Bloc carré hybride 1B (détails : badge + icône + titre + aperçu) + 1C (verre coloré lumineux)
     private func searchSquareBlock(_ item: XOSSearchItem) -> some View {
         let shape = XOSAsymmetricShape(corner: 22, sharp: 5)
-        return Button {
-            XOSHaptics.light()
-            s.keyboard.dismiss()
-            withAnimation(.spring(response: 0.30, dampingFraction: 0.98)) {
-                item.action()
-            }
-        } label: {
+        return GeometryReader { geo in
+            Button {
+                XOSHaptics.light()
+                s.keyboard.dismiss()
+                let rect = geo.frame(in: .named("XOSRootSpace"))
+                if rect.width > 10 && rect.height > 10 {
+                    switch item.kind {
+                    case .app:
+                        let rawID = item.id.replacingOccurrences(of: "app:", with: "")
+                        s.lastTappedIconFrames[rawID] = rect
+                    case .note:
+                        s.lastTappedIconFrames["notes"] = rect
+                    case .setting:
+                        s.lastTappedIconFrames["settings"] = rect
+                    case .bookmark:
+                        s.lastTappedIconFrames["browser"] = rect
+                    }
+                }
+                withAnimation(XOSMotion.shared.appTransition) {
+                    item.action()
+                }
+            } label: {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .top) {
                     Text(s.language == .fr ? item.badgeFr : item.badgeEn)
@@ -255,7 +270,9 @@ struct XOSSearchView: View {
             )
             .shadow(color: item.color.opacity(s.isDark ? 0.20 : 0.10), radius: 10, y: 4)
         }
-        .buttonStyle(XOSIconPressButtonStyle())
+            .buttonStyle(XOSIconPressButtonStyle())
+        }
+        .aspectRatio(1, contentMode: .fit)
     }
 
     private var displayedItems: [XOSSearchItem] {

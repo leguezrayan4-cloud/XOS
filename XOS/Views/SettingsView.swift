@@ -58,6 +58,7 @@ struct SettingsView: View {
                     } else {
                         Text(s.t("Réglages", "Settings"))
                             .font(.system(size: 32, weight: .bold, design: .rounded))
+                            .foregroundStyle(s.isDark ? Color.white : Color.black)
                         Spacer()
                     }
                 }
@@ -65,23 +66,49 @@ struct SettingsView: View {
                 .padding(.top, 6)
                 .padding(.bottom, 10)
 
-                ScrollView {
-                    VStack(spacing: 16) {
-                        if let page = activePage {
-                            subPageContent(page)
-                        } else if !searchText.trimmingCharacters(in: .whitespaces).isEmpty {
-                            searchResultsContent
-                        } else {
-                            mainHubContent
+                ZStack {
+                    if let page = activePage {
+                        ScrollView {
+                            VStack(spacing: 16) {
+                                subPageContent(page)
+                            }
+                            .padding(.horizontal, 18)
+                            .padding(.top, 4)
+                            .padding(.bottom, 82)
                         }
+                        .id(page.id)
+                        .scrollIndicators(.hidden)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                    } else if !searchText.trimmingCharacters(in: .whitespaces).isEmpty {
+                        ScrollView {
+                            VStack(spacing: 16) {
+                                searchResultsContent
+                            }
+                            .padding(.horizontal, 18)
+                            .padding(.top, 4)
+                            .padding(.bottom, 96)
+                        }
+                        .id("settings_search_results")
+                        .scrollIndicators(.hidden)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .transition(.opacity)
+                    } else {
+                        ScrollView {
+                            VStack(spacing: 16) {
+                                mainHubContent
+                            }
+                            .padding(.horizontal, 18)
+                            .padding(.top, 4)
+                            .padding(.bottom, 96)
+                        }
+                        .id("settings_main_hub")
+                        .scrollIndicators(.hidden)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .transition(.opacity)
                     }
-                    .padding(.horizontal, 18)
-                    .padding(.top, 4)
-                    .padding(.bottom, 82)
                 }
-                .scrollIndicators(.hidden)
-                .frame(maxWidth: .infinity)
-                .clipped()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
 
             if activePage == nil {
@@ -119,7 +146,6 @@ struct SettingsView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .animation(.spring(response: 0.34, dampingFraction: 0.88), value: activePage)
         .animation(.spring(response: 0.36, dampingFraction: 0.88), value: showLockEditor)
         .xosModal(isPresented: $showProfileEditor, title: s.t("Profil XOS", "XOS Profile")) {
             profileEditorSheet
@@ -468,7 +494,12 @@ struct SettingsView: View {
     }
 
     private func navRow(icon: String, title: String, status: String? = nil, page: XOSSettingsPage) -> some View {
-        Button { activePage = page } label: {
+        Button {
+            XOSHaptics.light()
+            withAnimation(motion.micro) {
+                activePage = page
+            }
+        } label: {
             HStack(spacing: 12) {
                 iconBadge(icon)
                 Text(title).font(.subheadline.weight(.medium)).foregroundStyle(s.isDark ? .white : .black)

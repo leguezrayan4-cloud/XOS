@@ -20,6 +20,7 @@ enum XOSKeyboardLayout: String, CaseIterable, Identifiable {
 /// Gestionnaire global du clavier XOS
 final class XOSKeyboardManager: ObservableObject {
     @Published var isVisible: Bool = false
+    @Published var activeFieldGlobalY: CGFloat = 0
     @Published var text: String = ""
     @Published var placeholder: String = ""
     @Published var isSecure: Bool = false
@@ -114,7 +115,7 @@ struct XOSTextField: View {
     }
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 1) {
             if text.isEmpty {
                 if isActive {
                     Rectangle()
@@ -126,6 +127,7 @@ struct XOSTextField: View {
                     .font(.subheadline)
                     .foregroundStyle(s.isDark ? Color.white.opacity(0.45) : Color.black.opacity(0.40))
                     .lineLimit(1)
+                    .padding(.leading, 3)
             } else {
                 Text(isSecure ? String(repeating: "•", count: text.count) : text)
                     .font(.subheadline)
@@ -154,6 +156,21 @@ struct XOSTextField: View {
                 .buttonStyle(.plain)
             }
         }
+        .background(
+            GeometryReader { geo in
+                Color.clear
+                    .onChange(of: s.keyboard.isVisible) { visible in
+                        if visible && s.keyboard.fieldID == id {
+                            s.keyboard.activeFieldGlobalY = geo.frame(in: .global).maxY
+                        }
+                    }
+                    .onAppear {
+                        if s.keyboard.isVisible && s.keyboard.fieldID == id {
+                            s.keyboard.activeFieldGlobalY = geo.frame(in: .global).maxY
+                        }
+                    }
+            }
+        )
         .contentShape(Rectangle())
         .onTapGesture {
             XOSHaptics.light()
@@ -183,7 +200,7 @@ private struct XOSKeyButton: View {
     var isDark: Bool
     var isAccent: Bool = false
     var isActive: Bool = false
-    var height: CGFloat = 47
+    var height: CGFloat = 53
     var accents: [String] = []
     var onLongAccent: ((String) -> Void)? = nil
     let action: () -> Void
@@ -435,7 +452,7 @@ struct XOSKeyboardView: View {
                 if s.keyboardShowNumberRow && !showNumbers {
                     HStack(spacing: 5) {
                         ForEach(rowNums, id: \.self) { n in
-                            XOSKeyButton(label: n, style: s.keyboardStyle, accent: s.accentColor, isDark: s.isDark, height: 40) {
+                            XOSKeyButton(label: n, style: s.keyboardStyle, accent: s.accentColor, isDark: s.isDark, height: 45) {
                                 manager.insert(n)
                             }
                         }
@@ -721,7 +738,7 @@ struct XOSKeyboardView: View {
                         Text(emoji)
                             .font(.system(size: 24))
                             .frame(maxWidth: .infinity)
-                            .frame(height: 40)
+                            .frame(height: 45)
                             .background(
                                 RoundedRectangle(cornerRadius: 9, style: .continuous)
                                     .fill(s.isDark ? Color.white.opacity(0.06) : Color.black.opacity(0.04))
@@ -771,7 +788,7 @@ struct XOSKeyboardPreview: View {
                         style: s.keyboardStyle,
                         accent: s.accentColor,
                         isDark: s.isDark,
-                        height: 40
+                        height: 45
                     ) {
                         lastTyped.append(k)
                         if lastTyped.count > 18 {

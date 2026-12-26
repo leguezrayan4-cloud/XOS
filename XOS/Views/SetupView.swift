@@ -14,6 +14,10 @@ struct SetupView: View {
     @State private var firstSecret: String? = nil
     @State private var passwordInput: String = ""
     @State private var errorText: String? = nil
+    @State private var welcomeDragY: CGFloat = 0
+    @State private var welcomePulse: Bool = false
+    @State private var pendingLockType: XOSLockType = .none
+    @State private var pendingSecret: String? = nil
 
     var body: some View {
         VStack(spacing: 0) {
@@ -41,7 +45,7 @@ struct SetupView: View {
                     Spacer()
 
                     HStack(spacing: 6) {
-                        ForEach(1...3, id: \.self) { i in
+                        ForEach(1...4, id: \.self) { i in
                             Capsule()
                                 .fill(i <= step ? s.accentColor : Color.primary.opacity(0.16))
                                 .frame(width: i == step ? 22 : 6, height: 6)
@@ -59,48 +63,96 @@ struct SetupView: View {
             case 0: welcomeStep
             case 1: languageStep
             case 2: appearanceStep
-            default: securityStep
+            case 3: securityStep
+            default: tutorialStep
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    // MARK: - 0. Bienvenue (Pixel fixe + glisser haut iOS)
+    // MARK: - 0. Bienvenue (animation type déverrouillage vers le Setup)
     private var welcomeStep: some View {
-        VStack {
+        let progress = min(1.0, max(0.0, Double(-welcomeDragY) / 140.0))
+
+        return VStack {
             Spacer()
 
-            Text(s.t("Bienvenue", "Welcome"))
-                .font(.system(size: 48, weight: .light, design: .rounded))
-                .tracking(-1)
-                .foregroundStyle(
-                    LinearGradient(
-                        colors: [.primary, s.accentColor],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-
-            Spacer()
-
-            VStack(spacing: 8) {
-                Image(systemName: "chevron.up")
-                    .font(.system(size: 16, weight: .semibold))
+            VStack(spacing: 12) {
+                Text("XOS")
+                    .font(.system(size: 13, weight: .bold))
+                    .tracking(4)
                     .foregroundStyle(s.accentColor)
-                Text(s.t("Glisse vers le haut pour commencer", "Swipe up to start"))
-                    .font(.subheadline)
-                    .opacity(0.6)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 6)
+                    .background(
+                        XOSAsymmetricShape(corner: 12, sharp: 3)
+                            .fill(s.accentColor.opacity(0.14))
+                            .overlay(XOSAsymmetricShape(corner: 12, sharp: 3).stroke(s.accentColor.opacity(0.55), lineWidth: 1))
+                    )
+
+                Text(s.t("Bienvenue", "Welcome"))
+                    .font(.system(size: 48, weight: .light, design: .rounded))
+                    .tracking(-1)
+                    .foregroundStyle(
+                        LinearGradient(
+                            colors: [.primary, s.accentColor],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
             }
-            .padding(.bottom, 42)
+            .offset(y: welcomeDragY * 0.45)
+            .scaleEffect(1.0 - progress * 0.06)
+            .opacity(1.0 - progress * 0.45)
+
+            Spacer()
+
+            VStack(spacing: 12) {
+                Image(systemName: "chevron.up")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(s.accentColor)
+                    .offset(y: welcomePulse ? -6 : 0)
+
+                Text(s.t("Glisse la barre vers le haut", "Swipe the bar up"))
+                    .font(.subheadline.weight(.medium))
+                    .opacity(0.75)
+
+                // Barre interactive en bas façon déverrouillage
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .fill(s.accentColor)
+                    .frame(width: 136, height: 5)
+                    .shadow(color: s.accentColor.opacity(0.65), radius: 10)
+                    .offset(y: max(-28, welcomeDragY * 0.35))
+                    .padding(.top, 4)
+            }
+            .padding(.bottom, 26)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
+        .onAppear {
+            withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) {
+                welcomePulse = true
+            }
+        }
         .gesture(
-            DragGesture(minimumDistance: 20)
+            DragGesture(minimumDistance: 10)
+                .onChanged { v in
+                    if v.translation.height < 0 {
+                        welcomeDragY = max(-180, v.translation.height)
+                    } else {
+                        welcomeDragY = 0
+                    }
+                }
                 .onEnded { v in
-                    if v.translation.height < -60 && abs(v.translation.height) > abs(v.translation.width) {
-                        withAnimation(.spring(response: 0.44, dampingFraction: 0.86)) {
+                    if v.translation.height < -70 || v.predictedEndTranslation.height < -170 {
+                        XOSHaptics.medium()
+                        withAnimation(XOSMotion.shared.unlock) {
+                            welcomeDragY = 0
                             step = 1
+                        }
+                    } else {
+                        withAnimation(XOSMotion.shared.micro) {
+                            welcomeDragY = 0
                         }
                     }
                 }
@@ -261,7 +313,9 @@ struct SetupView: View {
 
                     Button {
                         withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
-                            s.finishSetup(lockType: .none, secret: nil)
+                            pendingLockType = .none
+                            pendingSecret = nil
+                            withAnimation(XOSMotion.shared.unlock) { step = 4 }
                         }
                     } label: {
                         Text(s.t("Configurer plus tard", "Set up later"))
@@ -337,7 +391,9 @@ struct SetupView: View {
             if value == first {
                 errorText = nil
                 withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
-                    s.finishSetup(lockType: chosenLock, secret: first)
+                    pendingLockType = chosenLock
+                    pendingSecret = first
+                    withAnimation(XOSMotion.shared.unlock) { step = 4 }
                 }
                 return true
             } else {
@@ -404,6 +460,76 @@ struct SetupView: View {
             )
         }
         .buttonStyle(.plain)
+    }
+
+
+    // MARK: - 4. Mini-tutoriel des gestes de base XOS
+    private var tutorialStep: some View {
+        VStack(spacing: 20) {
+            Spacer()
+
+            VStack(spacing: 8) {
+                Text("XOS BASES")
+                    .font(.system(size: 11, weight: .bold))
+                    .tracking(2.2)
+                    .foregroundStyle(s.accentColor)
+                Text(s.t("Prends XOS en main", "Learn XOS gestures"))
+                    .font(.system(size: 28, weight: .semibold, design: .rounded))
+                    .multilineTextAlignment(.center)
+            }
+
+            VStack(spacing: 12) {
+                tutorialCard(
+                    icon: "arrow.up.to.line",
+                    title: s.t("Glisser vers le haut", "Swipe up"),
+                    detail: s.t("Déverrouille l’écran ou ouvre X-Panorama pour voir tes apps ouvertes.", "Unlock your screen or open X-Panorama to switch between open apps.")
+                )
+                tutorialCard(
+                    icon: "magnifyingglass",
+                    title: s.t("Glisser vers la droite", "Swipe right"),
+                    detail: s.t("Ouvre la recherche globale XOS à gauche de l’écran d’accueil.", "Open global XOS Search on the left of your Home screen.")
+                )
+                tutorialCard(
+                    icon: "slider.horizontal.3",
+                    title: s.t("Glisser depuis le haut", "Swipe from the top"),
+                    detail: s.t("Gauche pour les Notifications, droite pour le Centre de contrôle.", "Left side for Notifications, right side for Control Center.")
+                )
+            }
+            .padding(.horizontal, 22)
+
+            Spacer()
+
+            primaryButton(s.t("Commencer à utiliser XOS", "Start using XOS")) {
+                XOSHaptics.success()
+                s.hasSeenCornerUnlockHint = true
+                s.finishSetup(lockType: pendingLockType, secret: pendingSecret)
+            }
+        }
+    }
+
+    private func tutorialCard(icon: String, title: String, detail: String) -> some View {
+        HStack(spacing: 14) {
+            ZStack {
+                XOSAsymmetricShape(corner: 12, sharp: 3)
+                    .fill(s.accentColor.opacity(0.18))
+                    .frame(width: 44, height: 44)
+                Image(systemName: icon)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(s.accentColor)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(s.isDark ? Color.white : Color.black)
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(Color.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(14)
+        .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 20, sharp: 5, glowIntensity: 0.72)
     }
 
     private func primaryButton(_ title: String, action: @escaping () -> Void) -> some View {

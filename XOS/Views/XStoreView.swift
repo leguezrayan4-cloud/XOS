@@ -20,6 +20,8 @@ struct XStoreView: View {
     @State private var isUpdatingAll = false
     @State private var updateProgress: Double = 0
     @State private var pendingInstallApp: XOSStoreApp? = nil
+    @State private var searchQuery: String = ""
+    @State private var selectedCategory: String = "ALL"
 
     private var installedApps: [XOSStoreApp] {
         s.storeApps.filter { $0.isInstalled }
@@ -27,6 +29,38 @@ struct XStoreView: View {
 
     private var pendingUpdates: [XOSStoreApp] {
         s.storeApps.filter { $0.hasUpdate }
+    }
+
+    private var storeCategories: [String] {
+        var seen = Set<String>()
+        var out: [String] = []
+        for app in s.storeApps {
+            let cat = s.language == .fr ? app.categoryFr : app.categoryEn
+            if !seen.contains(cat) {
+                seen.insert(cat)
+                out.append(cat)
+            }
+        }
+        return out
+    }
+
+    private var filteredApps: [XOSStoreApp] {
+        s.storeApps.filter { app in
+            let cat = s.language == .fr ? app.categoryFr : app.categoryEn
+            let catOK = selectedCategory == "ALL" || cat == selectedCategory
+            let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+            if q.isEmpty { return catOK }
+            let desc = s.language == .fr ? app.descriptionFr : app.descriptionEn
+            return catOK && (
+                app.name.localizedCaseInsensitiveContains(q) ||
+                cat.localizedCaseInsensitiveContains(q) ||
+                desc.localizedCaseInsensitiveContains(q)
+            )
+        }
+    }
+
+    private var featuredApp: XOSStoreApp? {
+        s.storeApps.first { !$0.isInstalled } ?? s.storeApps.first
     }
 
     var body: some View {
@@ -60,38 +94,65 @@ struct XStoreView: View {
             .scrollIndicators(.hidden)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .alert(
-            s.t("Installer l’application ?", "Install app?"),
+        .xosDialog(
             isPresented: Binding(
                 get: { pendingInstallApp != nil },
                 set: { if !$0 { pendingInstallApp = nil } }
             ),
-            presenting: pendingInstallApp
-        ) { app in
-            Button(s.t("Installer", "Install")) {
-                confirmAndStartInstall(app)
-                pendingInstallApp = nil
-            }
-            Button(s.t("Annuler", "Cancel"), role: .cancel) {
-                pendingInstallApp = nil
-            }
-        } message: { app in
-            Text("\(app.name) (\(String(format: "%.1f", app.sizeMB)) Mo) — \(s.t("elle apparaîtra sur ton écran d’accueil.", "it will appear on your Home screen."))")
-        }
+            title: s.t("Installer l’application ?", "Install app?"),
+            message: pendingInstallApp.map {
+                "\($0.name) (\(String(format: "%.1f", $0.sizeMB)) Mo) — \(s.t("elle apparaîtra sur ton écran d’accueil.", "it will appear on your Home screen."))"
+            },
+            cancelTitle: s.t("Annuler", "Cancel"),
+            actions: [
+                XOSModalAction(title: s.t("Installer", "Install"), isPrimary: true) {
+                    if let app = pendingInstallApp {
+                        confirmAndStartInstall(app)
+                        pendingInstallApp = nil
+                    }
+                }
+            ]
+        )
     }
 
     private var headerBar: some View {
-        HStack {
-            Color.clear.frame(width: 34, height: 1)
+        HStack(alignment: .center, spacing: 12) {
+            ZStack {
+                XOSAsymmetricShape(corner: 12, sharp: 3)
+                    .fill(
+                        LinearGradient(
+                            colors: [s.accentColor, s.accentColor.opacity(0.60)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .frame(width: 38, height: 38)
+                Image(systemName: "bag.fill")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(.white)
+            }
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text("X Store")
+                    .font(.title3.weight(.bold))
+                Text(s.t("Boutique officielle XOS", "Official XOS store"))
+                    .font(.caption2)
+                    .foregroundStyle(Color.secondary)
+            }
 
             Spacer()
 
-            Text("X Store")
-                .font(.headline.weight(.semibold))
-
-            Spacer()
-
-            Color.clear.frame(width: 64, height: 20)
+            HStack(spacing: 6) {
+                Image(systemName: "square.stack.3d.up.fill")
+                    .font(.caption2)
+                    .foregroundStyle(s.accentColor)
+                Text("\(installedApps.count)/\(s.storeApps.count)")
+                    .font(.caption.weight(.semibold))
+                    .monospacedDigit()
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 12, sharp: 3, glowIntensity: 0.5)
         }
         .padding(.horizontal, 18)
         .padding(.top, 14)
@@ -148,66 +209,334 @@ struct XStoreView: View {
         .xosCard(isDark: s.isDark, accent: .red, corner: 14, sharp: 4, glowIntensity: 0.65)
     }
 
-    // MARK: - Onglet 1 : Boutique
+    // MARK: - Onglet 1 : Boutique (page d'accueil premium X Store)
     private var catalogSection: some View {
-        ForEach(s.storeApps) { app in
-            HStack(spacing: 12) {
-                storeIcon(app)
+        VStack(alignment: .leading, spacing: 16) {
+            // Barre de recherche 100 % XOS (ouvre le clavier XOS)
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass")
+                    .font(.subheadline)
+                    .foregroundStyle(s.accentColor)
+                XOSTextField(
+                    id: "xstore-search",
+                    placeholder: s.t("Rechercher une app, catégorie…", "Search apps, categories…"),
+                    text: $searchQuery
+                )
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 44)
+            .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 16, sharp: 4, glowIntensity: 0.55)
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(app.name)
-                        .font(.subheadline.weight(.semibold))
-                    Text("\(s.language == .fr ? app.categoryFr : app.categoryEn) · v\(app.currentVersion) · \(String(format: "%.1f", app.sizeMB)) Mo")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                    Text(s.language == .fr ? app.descriptionFr : app.descriptionEn)
-                        .font(.caption)
-                        .opacity(0.75)
-                        .lineLimit(2)
-                }
+            // Carte vedette "À la une" (affichée hors recherche)
+            if searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+               selectedCategory == "ALL",
+               let hero = featuredApp {
+                featuredHeroCard(hero)
+            }
 
-                Spacer(minLength: 4)
-
-                if let progress = s.installingProgress[app.id] {
-                    XOSInstallGridView(
-                        progress: progress,
-                        accent: s.accentColor,
-                        cornerRadius: 12,
-                        gridSize: 5,
-                        showPercentage: true,
-                        fontSize: 11
-                    )
-                    .frame(width: 48, height: 48)
-                } else if app.isInstalled {
-                    Button {
-                        XOSHaptics.light()
-                        s.openApp(app.id)
-                    } label: {
-                        Text(s.t("Ouvrir", "Open"))
-                            .font(.caption.weight(.bold))
-                            .padding(.horizontal, 14)
-                            .frame(height: 32)
+            // Filtres par catégorie
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    categoryChip("ALL", title: s.t("Toutes", "All"))
+                    ForEach(storeCategories, id: \.self) { cat in
+                        categoryChip(cat, title: cat)
                     }
-                    .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: s.accentColor, isPrimary: false, corner: 10, sharp: 3))
-                } else {
-                    Button {
-                        guard s.hasInternetConnection else {
-                            XOSHaptics.medium()
-                            return
-                        }
-                        pendingInstallApp = app
-                    } label: {
-                        Text(s.t("Obtenir", "Get"))
-                            .font(.caption.weight(.bold))
-                            .padding(.horizontal, 14)
-                            .frame(height: 32)
-                    }
-                    .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: s.accentColor, isPrimary: true, corner: 10, sharp: 3))
-                    .opacity(s.hasInternetConnection ? 1.0 : 0.45)
                 }
             }
-            .padding(14)
-            .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 24, sharp: 5, glowIntensity: 0.72)
+
+            // Carrousel horizontal rapide (hors recherche)
+            if searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+               selectedCategory == "ALL",
+               s.storeApps.count >= 2 {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text(s.t("Découvrir", "Discover"))
+                            .font(.headline.weight(.bold))
+                            .foregroundStyle(s.isDark ? Color.white : Color.black)
+                        Spacer()
+                        Button {
+                            XOSHaptics.light()
+                            withAnimation(XOSMotion.shared.micro) {
+                                selectedCategory = "ALL"
+                            }
+                        } label: {
+                            HStack(spacing: 3) {
+                                Text(s.t("Voir tout", "See all"))
+                                    .font(.caption.weight(.semibold))
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 10, weight: .bold))
+                            }
+                            .foregroundStyle(s.accentColor)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 12) {
+                            ForEach(s.storeApps.prefix(5)) { app in
+                                discoverShelfCard(app)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Liste du catalogue
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text(searchQuery.isEmpty ? s.t("Toutes les apps", "All apps") : s.t("Résultats", "Results"))
+                        .font(.subheadline.weight(.bold))
+                    Spacer()
+                    Text("\(filteredApps.count)")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(s.accentColor)
+                }
+
+                if filteredApps.isEmpty {
+                    VStack(spacing: 10) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 30, weight: .ultraLight))
+                            .foregroundStyle(s.accentColor)
+                        Text(s.t("Aucune app ne correspond à ta recherche.", "No matching apps found."))
+                            .font(.caption)
+                            .foregroundStyle(Color.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 28)
+                    .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 20, sharp: 5, glowIntensity: 0.45)
+                } else {
+                    ForEach(filteredApps) { app in
+                        catalogRowCard(app)
+                    }
+                }
+            }
+        }
+    }
+
+    private func categorySymbol(for value: String) -> String {
+        let lower = value.lowercased()
+        if value == "ALL" { return "square.grid.2x2.fill" }
+        if lower.contains("outil") || lower.contains("tool") || lower.contains("util") { return "wrench.and.screwdriver.fill" }
+        if lower.contains("jeu") || lower.contains("game") { return "gamecontroller.fill" }
+        if lower.contains("créa") || lower.contains("creat") || lower.contains("photo") || lower.contains("design") { return "paintpalette.fill" }
+        if lower.contains("musi") || lower.contains("audio") || lower.contains("méd") { return "waveform" }
+        if lower.contains("prod") || lower.contains("note") || lower.contains("bure") { return "checklist" }
+        if lower.contains("ia") || lower.contains("ai") { return "sparkles" }
+        return "app.fill"
+    }
+
+    private func categoryChip(_ value: String, title: String) -> some View {
+        let active = selectedCategory == value
+        let symbol = categorySymbol(for: value)
+        return Button {
+            XOSHaptics.select()
+            withAnimation(XOSMotion.shared.micro) {
+                selectedCategory = value
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: symbol)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(active ? Color.white : s.accentColor)
+                Text(title)
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 13)
+            .frame(height: 34)
+        }
+        .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: s.accentColor, isPrimary: active, corner: 12, sharp: 3))
+    }
+
+    private func featuredHeroCard(_ app: XOSStoreApp) -> some View {
+        let c1 = Color(hex: app.c1)
+        let c2 = Color(hex: app.c2)
+        let shape = XOSAsymmetricShape(corner: 26, sharp: 6)
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text(s.t("À LA UNE · SÉLECTION XOS", "FEATURED · XOS PICK"))
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .tracking(0.6)
+                    .foregroundStyle(Color.white.opacity(0.95))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Color.white.opacity(0.18), in: XOSAsymmetricShape(corner: 9, sharp: 2))
+                Spacer()
+                Text("v\(app.currentVersion)")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(Color.white.opacity(0.82))
+            }
+
+            HStack(spacing: 16) {
+                storeIcon(app)
+                    .scaleEffect(1.22)
+                    .shadow(color: c1.opacity(0.6), radius: 12, y: 4)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(app.name)
+                        .font(.title2.weight(.bold))
+                        .foregroundStyle(Color.white)
+                        .lineLimit(1)
+                    Text(s.language == .fr ? app.descriptionFr : app.descriptionEn)
+                        .font(.subheadline)
+                        .foregroundStyle(Color.white.opacity(0.88))
+                        .lineLimit(2)
+                }
+                Spacer(minLength: 0)
+            }
+
+            HStack {
+                actionControl(for: app)
+                Spacer()
+                Text("\(s.language == .fr ? app.categoryFr : app.categoryEn) · \(String(format: "%.1f", app.sizeMB)) Mo")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(Color.white.opacity(0.84))
+            }
+        }
+        .padding(18)
+        .background(
+            ZStack {
+                shape.fill(
+                    LinearGradient(
+                        colors: [Color(hex: "0d5e7a").opacity(0.94), c1.opacity(0.75), c2.opacity(0.78)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                shape.fill(
+                    RadialGradient(
+                        colors: [Color.cyan.opacity(0.32), Color.clear],
+                        center: .topLeading,
+                        startRadius: 4,
+                        endRadius: 190
+                    )
+                )
+            }
+            .overlay(
+                shape.stroke(
+                    LinearGradient(
+                        colors: [Color.cyan.opacity(0.85), Color.white.opacity(0.24), c2.opacity(0.9)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1.35
+                )
+            )
+        )
+        .shadow(color: c1.opacity(0.30), radius: 18, y: 8)
+    }
+
+    private func appRating(for app: XOSStoreApp) -> String {
+        let base = abs(app.id.hashValue) % 4
+        switch base {
+        case 0: return "4.9"
+        case 1: return "4.8"
+        case 2: return "4.7"
+        default: return "4.8"
+        }
+    }
+
+    private func discoverShelfCard(_ app: XOSStoreApp) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                storeIcon(app)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(app.name)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(s.isDark ? Color.white : Color.black)
+                        .lineLimit(1)
+                    Text(s.language == .fr ? app.categoryFr : app.categoryEn)
+                        .font(.caption2)
+                        .foregroundStyle(Color.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            HStack {
+                actionControl(for: app)
+                Spacer()
+                if app.isInstalled {
+                    Image(systemName: "checkmark.seal.fill")
+                        .font(.caption)
+                        .foregroundStyle(s.accentColor)
+                }
+            }
+        }
+        .padding(12)
+        .frame(width: 186)
+        .xosCard(isDark: s.isDark, accent: Color(hex: app.c1), corner: 20, sharp: 5, glowIntensity: 0.72)
+    }
+
+    private func catalogRowCard(_ app: XOSStoreApp) -> some View {
+        HStack(spacing: 12) {
+            storeIcon(app)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(app.name)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(s.isDark ? Color.white : Color.black)
+                    .lineLimit(1)
+                Text(s.language == .fr ? app.descriptionFr : app.descriptionEn)
+                    .font(.caption)
+                    .foregroundStyle(Color.secondary)
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 4)
+
+            HStack(spacing: 3) {
+                Text(appRating(for: app))
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(s.isDark ? Color.white.opacity(0.9) : Color.black.opacity(0.85))
+                Image(systemName: "star.fill")
+                    .font(.system(size: 10))
+                    .foregroundStyle(Color.yellow)
+            }
+            .padding(.trailing, 4)
+
+            actionControl(for: app)
+        }
+        .padding(13)
+        .xosCard(isDark: s.isDark, accent: Color(hex: app.c1), corner: 20, sharp: 5, glowIntensity: 0.66)
+    }
+
+    @ViewBuilder
+    private func actionControl(for app: XOSStoreApp) -> some View {
+        if let progress = s.installingProgress[app.id] {
+            XOSInstallGridView(
+                progress: progress,
+                accent: s.accentColor,
+                cornerRadius: 12,
+                gridSize: 5,
+                showPercentage: true,
+                fontSize: 11
+            )
+            .frame(width: 48, height: 48)
+        } else if app.isInstalled {
+            Button {
+                XOSHaptics.light()
+                s.openApp(app.id)
+            } label: {
+                Text(s.t("Ouvrir", "Open"))
+                    .font(.caption.weight(.bold))
+                    .padding(.horizontal, 14)
+                    .frame(height: 32)
+            }
+            .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: s.accentColor, isPrimary: false, corner: 10, sharp: 3))
+        } else {
+            Button {
+                guard s.hasInternetConnection else {
+                    XOSHaptics.medium()
+                    return
+                }
+                pendingInstallApp = app
+            } label: {
+                Text(s.t("Obtenir", "Get"))
+                    .font(.caption.weight(.bold))
+                    .padding(.horizontal, 14)
+                    .frame(height: 32)
+            }
+            .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: s.accentColor, isPrimary: true, corner: 10, sharp: 3))
+            .opacity(s.hasInternetConnection ? 1.0 : 0.45)
         }
     }
 
