@@ -79,17 +79,11 @@ struct XOSAppItem: Identifiable, Hashable {
 }
 
 let xBaseApps: [XOSAppItem] = [
-    XOSAppItem(id: "settings", nameFr: "Réglages", nameEn: "Settings", symbol: "gearshape.fill", c1: "64748b", c2: "334155"),
-    XOSAppItem(id: "notes",    nameFr: "Notes",    nameEn: "Notes",    symbol: "note.text",      c1: "f59e0b", c2: "ea580c"),
+    XOSAppItem(id: "settings", nameFr: "Réglages", nameEn: "Settings", symbol: "gearshape.fill",            c1: "64748b", c2: "334155"),
     XOSAppItem(id: "camera",   nameFr: "Caméra",   nameEn: "Camera",   symbol: "camera.fill",               c1: "38bdf8", c2: "2563eb"),
     XOSAppItem(id: "photos",   nameFr: "Photos",   nameEn: "Photos",   symbol: "photo.on.rectangle.angled", c1: "ec4899", c2: "f97316"),
     XOSAppItem(id: "system",   nameFr: "Système",  nameEn: "System",   symbol: "cpu.fill",                  c1: "8b5cf6", c2: "6366f1"),
-    XOSAppItem(id: "clock",      nameFr: "Horloge",       nameEn: "Clock",      symbol: "clock.fill",          c1: "0ea5e9", c2: "0284c7"),
-    XOSAppItem(id: "calculator", nameFr: "Calculatrice",  nameEn: "Calculator", symbol: "function",            c1: "f97316", c2: "ea580c"),
-    XOSAppItem(id: "xai",        nameFr: "X-AI",          nameEn: "X-AI",       symbol: "sparkles",            c1: "06b6d4", c2: "6366f1"),
-    XOSAppItem(id: "weather",    nameFr: "Météo",         nameEn: "Weather",    symbol: "cloud.sun.fill",      c1: "38bdf8", c2: "0369a1"),
-    XOSAppItem(id: "browser",    nameFr: "Navigateur",    nameEn: "Browser",    symbol: "safari.fill",         c1: "0ea5e9", c2: "2563eb"),
-    XOSAppItem(id: "xstore",     nameFr: "X Store",       nameEn: "X Store",    symbol: "bag.fill",            c1: "2563eb", c2: "06b6d4")
+    XOSAppItem(id: "xstore",   nameFr: "X Store",  nameEn: "X Store",  symbol: "bag.fill",                  c1: "2563eb", c2: "06b6d4")
 ]
 
 enum XOSWallpaperMode: String, CaseIterable, Identifiable {
@@ -320,7 +314,7 @@ final class XOSState: ObservableObject {
     @Published var profileAvatarData: Data? = nil
 
     // Dock personnalisable (prêt pour l'étape HomeView / SetupView)
-    @Published var dockAppIDs: [String] = ["browser", "camera", "photos", "settings"]
+    @Published var dockAppIDs: [String] = ["camera", "photos", "settings", "xstore"]
     @Published var rotationLocked: Bool = false
     @Published var enabledCCTiles: [XOSCCTile] = [.wifi, .fiveG, .bluetooth, .airplane, .torch, .darkMode, .focus, .rotation]
 
@@ -509,11 +503,16 @@ final class XOSState: ObservableObject {
            let bm = try? JSONDecoder().decode([XOSBookmark].self, from: bmData) {
             browserBookmarks = bm
         }
+        let defaultCatalog = XOSState.defaultStoreCatalog()
         if let stData = d.data(forKey: "xos_store_apps"),
            let st = try? JSONDecoder().decode([XOSStoreApp].self, from: stData), !st.isEmpty {
-            storeApps = st
+            var merged = st
+            for item in defaultCatalog where !merged.contains(where: { $0.id == item.id }) {
+                merged.append(item)
+            }
+            storeApps = merged
         } else {
-            storeApps = XOSState.defaultStoreCatalog()
+            storeApps = defaultCatalog
         }
         // Ajoute les apps X Store déjà installées sur l'écran d'accueil si absentes
         for stApp in storeApps where stApp.isInstalled && !homeSlots.contains(stApp.id) {
@@ -592,7 +591,12 @@ final class XOSState: ObservableObject {
         }
         profileAvatarData = d.data(forKey: "xos_profile_avatar")
         if let savedDock = d.stringArray(forKey: "xos_dock_ids"), !savedDock.isEmpty {
-            dockAppIDs = Array(savedDock.prefix(4))
+            let available = Set(allAvailableApps.map(\.id))
+            var validDock = savedDock.filter { available.contains($0) }
+            for base in xBaseApps.map(\.id) where validDock.count < 4 && !validDock.contains(base) {
+                validDock.append(base)
+            }
+            dockAppIDs = Array(validDock.prefix(4))
         }
         if let chData = d.data(forKey: "xos_calc_history"),
            let ch = try? JSONDecoder().decode([XOSCalcHistoryItem].self, from: chData) {
@@ -1671,6 +1675,96 @@ final class XOSState: ObservableObject {
     static func defaultStoreCatalog() -> [XOSStoreApp] {
         [
             XOSStoreApp(
+                id: "notes",
+                name: "Notes",
+                categoryFr: "Productivité",
+                categoryEn: "Productivity",
+                descriptionFr: "Bloc-notes rapide avec recherche et sauvegarde locale.",
+                descriptionEn: "Fast notes app with search and local storage.",
+                symbol: "note.text",
+                c1: "f59e0b", c2: "ea580c",
+                sizeMB: 6.4,
+                currentVersion: "1.0", latestVersion: "1.0",
+                releaseNotesFr: "Version à jour.",
+                releaseNotesEn: "Up to date.",
+                isInstalled: false
+            ),
+            XOSStoreApp(
+                id: "clock",
+                name: "Horloge",
+                categoryFr: "Utilitaires",
+                categoryEn: "Utilities",
+                descriptionFr: "Horloge mondiale, minuteur et chronomètre.",
+                descriptionEn: "World clock, timer, and stopwatch.",
+                symbol: "clock.fill",
+                c1: "0ea5e9", c2: "0284c7",
+                sizeMB: 5.2,
+                currentVersion: "1.0", latestVersion: "1.0",
+                releaseNotesFr: "Version à jour.",
+                releaseNotesEn: "Up to date.",
+                isInstalled: false
+            ),
+            XOSStoreApp(
+                id: "calculator",
+                name: "Calculatrice",
+                categoryFr: "Utilitaires",
+                categoryEn: "Utilities",
+                descriptionFr: "Calculatrice fluide avec historique des calculs.",
+                descriptionEn: "Smooth calculator with calculation history.",
+                symbol: "function",
+                c1: "f97316", c2: "ea580c",
+                sizeMB: 4.1,
+                currentVersion: "1.0", latestVersion: "1.0",
+                releaseNotesFr: "Version à jour.",
+                releaseNotesEn: "Up to date.",
+                isInstalled: false
+            ),
+            XOSStoreApp(
+                id: "xai",
+                name: "X-AI",
+                categoryFr: "Intelligence",
+                categoryEn: "Intelligence",
+                descriptionFr: "Assistant intelligent intégré à XOS.",
+                descriptionEn: "Smart assistant integrated with XOS.",
+                symbol: "sparkles",
+                c1: "06b6d4", c2: "6366f1",
+                sizeMB: 19.8,
+                currentVersion: "1.0", latestVersion: "1.0",
+                releaseNotesFr: "Version à jour.",
+                releaseNotesEn: "Up to date.",
+                isInstalled: false
+            ),
+            XOSStoreApp(
+                id: "weather",
+                name: "Météo",
+                categoryFr: "Informations",
+                categoryEn: "Weather",
+                descriptionFr: "Prévisions en direct et suivi des villes.",
+                descriptionEn: "Live forecasts and saved cities.",
+                symbol: "cloud.sun.fill",
+                c1: "38bdf8", c2: "0369a1",
+                sizeMB: 11.3,
+                currentVersion: "1.0", latestVersion: "1.0",
+                releaseNotesFr: "Version à jour.",
+                releaseNotesEn: "Up to date.",
+                isInstalled: false
+            ),
+            XOSStoreApp(
+                id: "browser",
+                name: "Navigateur",
+                categoryFr: "Web",
+                categoryEn: "Web",
+                descriptionFr: "Navigateur léger avec favoris locaux.",
+                descriptionEn: "Lightweight browser with local bookmarks.",
+                symbol: "safari.fill",
+                c1: "0ea5e9", c2: "2563eb",
+                sizeMB: 16.5,
+                currentVersion: "1.0", latestVersion: "1.0",
+                releaseNotesFr: "Version à jour.",
+                releaseNotesEn: "Up to date.",
+                isInstalled: false
+            ),
+            XOSStoreApp(
                 id: "store_music",
                 name: "X Music",
                 categoryFr: "Musique",
@@ -1683,7 +1777,7 @@ final class XOSState: ObservableObject {
                 currentVersion: "1.0", latestVersion: "1.2",
                 releaseNotesFr: "Égaliseur amélioré et lecture en arrière-plan plus fluide.",
                 releaseNotesEn: "Improved equalizer and smoother background playback.",
-                isInstalled: true
+                isInstalled: false
             ),
             XOSStoreApp(
                 id: "store_files",
@@ -1698,7 +1792,7 @@ final class XOSState: ObservableObject {
                 currentVersion: "1.0", latestVersion: "1.1",
                 releaseNotesFr: "Aperçu PDF accéléré et tri par date.",
                 releaseNotesEn: "Faster PDF preview and date sorting.",
-                isInstalled: true
+                isInstalled: false
             ),
             XOSStoreApp(
                 id: "store_calendar",
@@ -1770,7 +1864,7 @@ final class XOSState: ObservableObject {
     }
 
     func isStoreApp(_ id: String) -> Bool {
-        id.hasPrefix("store_")
+        id.hasPrefix("store_") || storeApps.contains(where: { $0.id == id })
     }
 
     var allAvailableApps: [XOSAppItem] {
