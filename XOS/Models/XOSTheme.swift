@@ -6,6 +6,24 @@ import SwiftUI
 /// - Fine bordure blanche/argentée avec reflet électrique sur le coin arrondi
 /// - Compatible iOS 16+ (dessiné en Path pur, zéro dépendance iOS 17)
 
+/// Sous-styles globaux Obsidian Glass de XOS
+/// - A2 : Cyber Edge (noir profond + contour lumineux franc + halo accent)
+/// - A3 : Titanium Frost (défaut — verre fumé ardoise épais + reflet platine/acier)
+/// - A4 : Deep Ember (obsidienne chaude + reflets bronze/ambre et bordure bi-ton)
+enum XOSObsidianSubStyle: String, CaseIterable, Identifiable {
+    case cyberEdge = "cyberEdge"         // A2
+    case titaniumFrost = "titaniumFrost" // A3 (défaut)
+    case deepEmber = "deepEmber"         // A4
+
+    var id: String { rawValue }
+}
+
+final class XOSObsidianTheme: ObservableObject {
+    static let shared = XOSObsidianTheme()
+    @Published var subStyle: XOSObsidianSubStyle = .titaniumFrost
+    private init() {}
+}
+
 struct XOSAsymmetricShape: Shape {
     var corner: CGFloat = 28
     var sharp: CGFloat = 6
@@ -37,6 +55,7 @@ struct XOSAsymmetricShape: Shape {
 }
 
 struct XOSSmokedCardModifier: ViewModifier {
+    @ObservedObject private var obsidian = XOSObsidianTheme.shared
     let isDark: Bool
     let accent: Color
     var corner: CGFloat = 28
@@ -45,50 +64,117 @@ struct XOSSmokedCardModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         let shape = XOSAsymmetricShape(corner: corner, sharp: sharp)
-        content
+        let style = obsidian.subStyle
+        let emberColor = Color(hex: "f59e0b")
+
+        let fillColors: [Color] = {
+            if !isDark {
+                switch style {
+                case .cyberEdge:
+                    return [Color.white.opacity(0.72), Color(hex: "e6f1f8").opacity(0.80)]
+                case .titaniumFrost:
+                    return [Color(hex: "f4f6f9").opacity(0.78), Color(hex: "e2e7ee").opacity(0.86)]
+                case .deepEmber:
+                    return [Color(hex: "faf6f2").opacity(0.76), Color(hex: "efe6dc").opacity(0.84)]
+                }
+            }
+            switch style {
+            case .cyberEdge:
+                return [Color(hex: "11151f").opacity(0.74), Color(hex: "07090f").opacity(0.86)]
+            case .titaniumFrost:
+                return [Color(hex: "1e2531").opacity(0.74), Color(hex: "10151d").opacity(0.84)]
+            case .deepEmber:
+                return [Color(hex: "1d1713").opacity(0.76), Color(hex: "0c0907").opacity(0.88)]
+            }
+        }()
+
+        let flareColor: Color = style == .deepEmber ? emberColor : (style == .titaniumFrost ? Color(hex: "94b0c7") : accent)
+        let flareOpacity: Double = {
+            switch style {
+            case .cyberEdge: return (isDark ? 0.34 : 0.18) * glowIntensity
+            case .titaniumFrost: return (isDark ? 0.18 : 0.12) * glowIntensity
+            case .deepEmber: return (isDark ? 0.24 : 0.14) * glowIntensity
+            }
+        }()
+
+        let strokeColors: [Color] = {
+            switch style {
+            case .cyberEdge:
+                return [
+                    accent.opacity((isDark ? 0.65 : 0.45) * glowIntensity),
+                    isDark ? Color.white.opacity(0.12) : Color.black.opacity(0.06),
+                    accent.opacity((isDark ? 0.96 : 0.78) * glowIntensity)
+                ]
+            case .titaniumFrost:
+                return [
+                    isDark ? Color.white.opacity(0.42) : Color.black.opacity(0.16),
+                    isDark ? Color(hex: "94a3b8").opacity(0.18) : Color.black.opacity(0.06),
+                    Color(hex: "7ea2be").opacity((isDark ? 0.56 : 0.44) * glowIntensity)
+                ]
+            case .deepEmber:
+                return [
+                    accent.opacity((isDark ? 0.55 : 0.38) * glowIntensity),
+                    emberColor.opacity((isDark ? 0.28 : 0.20) * glowIntensity),
+                    emberColor.opacity((isDark ? 0.78 : 0.58) * glowIntensity)
+                ]
+            }
+        }()
+
+        let shadowColor: Color = {
+            switch style {
+            case .cyberEdge: return accent.opacity((isDark ? 0.22 : 0.14) * glowIntensity)
+            case .titaniumFrost: return isDark ? Color.black.opacity(0.18) : Color.black.opacity(0.06)
+            case .deepEmber: return emberColor.opacity((isDark ? 0.14 : 0.08) * glowIntensity)
+            }
+        }()
+
+        let lineWidth: CGFloat = style == .cyberEdge ? 1.35 : (style == .titaniumFrost ? 1.15 : 1.25)
+
+        return content
             .background(
                 ZStack {
-                    shape.fill(.ultraThinMaterial)
+                    shape.fill(style == .titaniumFrost ? .thinMaterial : .ultraThinMaterial)
                     shape.fill(
                         LinearGradient(
-                            colors: isDark
-                                ? [Color(hex: "181c26").opacity(0.68), Color(hex: "0b0e14").opacity(0.76)]
-                                : [Color.white.opacity(0.62), Color(hex: "e9eef5").opacity(0.72)],
+                            colors: fillColors,
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )
                     )
-                    // Reflet lumineux concentré dans le coin inférieur droit arrondi
+                    // Reflet lumineux dans le coin inférieur droit arrondi
                     shape.fill(
                         RadialGradient(
-                            colors: [
-                                accent.opacity((isDark ? 0.24 : 0.14) * glowIntensity),
-                                Color.clear
-                            ],
+                            colors: [flareColor.opacity(flareOpacity), Color.clear],
                             center: .bottomTrailing,
                             startRadius: 2,
-                            endRadius: 120
+                            endRadius: style == .cyberEdge ? 135 : 115
                         )
                     )
+                    // Reflet platine en haut pour Titanium Frost (A3)
+                    if style == .titaniumFrost && isDark {
+                        shape.fill(
+                            LinearGradient(
+                                colors: [Color.white.opacity(0.09), Color.clear],
+                                startPoint: .top,
+                                endPoint: .center
+                            )
+                        )
+                    }
                 }
             )
             .overlay(
                 shape.stroke(
                     LinearGradient(
-                        colors: [
-                            isDark ? Color.white.opacity(0.32) : Color.black.opacity(0.14),
-                            isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.05),
-                            accent.opacity((isDark ? 0.78 : 0.62) * glowIntensity)
-                        ],
+                        colors: strokeColors,
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
-                    lineWidth: 1.25
+                    lineWidth: lineWidth
                 )
             )
             .shadow(
-                color: isDark ? Color.black.opacity(0.10) : accent.opacity(0.08 * glowIntensity),
-                radius: 6,
+                color: shadowColor,
+                radius: style == .cyberEdge ? 10 : 6,
                 x: 0,
                 y: 2
             )

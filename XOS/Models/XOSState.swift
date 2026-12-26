@@ -266,6 +266,7 @@ final class XOSState: ObservableObject {
     @Published var navBarCustomHex: String = "38bdf8"
     @Published var adaptForIOS: Bool = true
     @Published var controlStyle: XOSControlStyle = .smokedGlass
+    @Published var obsidianStyle: XOSObsidianSubStyle = .titaniumFrost
     @Published var keyboardStyle: XOSKeyboardStyle = .smokedGlass
     @Published var keyboardLayout: XOSKeyboardLayout = .azerty
     @Published var keyboardShowNumberRow: Bool = false
@@ -495,6 +496,9 @@ final class XOSState: ObservableObject {
         if let nch = d.string(forKey: "xos_navbar_custom_hex") { navBarCustomHex = nch }
         adaptForIOS = d.object(forKey: "xos_adapt_for_ios") as? Bool ?? true
         controlStyle = XOSControlStyle(rawValue: d.string(forKey: "xos_control_style") ?? "smokedGlass") ?? .smokedGlass
+        let loadedObsidian = XOSObsidianSubStyle(rawValue: d.string(forKey: "xos_obsidian_style") ?? "titaniumFrost") ?? .titaniumFrost
+        obsidianStyle = loadedObsidian
+        XOSObsidianTheme.shared.subStyle = loadedObsidian
         keyboardStyle = XOSKeyboardStyle(rawValue: d.string(forKey: "xos_keyboard_style") ?? "smokedGlass") ?? .smokedGlass
         keyboardLayout = XOSKeyboardLayout(rawValue: d.string(forKey: "xos_keyboard_layout") ?? "azerty") ?? .azerty
         keyboardShowNumberRow = d.object(forKey: "xos_keyboard_number_row") as? Bool ?? false
@@ -846,6 +850,12 @@ final class XOSState: ObservableObject {
     func setControlStyle(_ style: XOSControlStyle) {
         controlStyle = style
         UserDefaults.standard.set(style.rawValue, forKey: "xos_control_style")
+    }
+
+    func setObsidianStyle(_ style: XOSObsidianSubStyle) {
+        obsidianStyle = style
+        XOSObsidianTheme.shared.subStyle = style
+        UserDefaults.standard.set(style.rawValue, forKey: "xos_obsidian_style")
     }
 
     func setKeyboardStyle(_ style: XOSKeyboardStyle) {
