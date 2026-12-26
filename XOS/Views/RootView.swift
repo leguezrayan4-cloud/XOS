@@ -222,7 +222,7 @@ struct RootView: View {
                     VStack {
                         Spacer()
                         XCornerTrigger(isInteractive: true)
-                            .padding(.bottom, s.adaptForIOS ? 22 : 6)
+                            .padding(.bottom, s.adaptForIOS ? 12 : 0)
                     }
                     .frame(maxWidth: .infinity)
                     .zIndex(55)

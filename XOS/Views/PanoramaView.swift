@@ -361,7 +361,8 @@ struct XCornerTrigger: View {
             y: !s.isUnlocked ? min(0, dragOffset.height * 0.45) : offset.height
         )
         .scaleEffect(pressed ? 1.07 : 1.0)
-        .frame(width: 196, height: 42, alignment: .center)
+        .padding(.bottom, 8)
+        .frame(width: 196, height: 42, alignment: .bottom)
         .contentShape(Rectangle())
         .gesture(
             DragGesture(minimumDistance: 0)
