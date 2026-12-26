@@ -88,8 +88,11 @@ struct SettingsView: View {
                         Image(systemName: "magnifyingglass")
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(s.accentColor.opacity(0.9))
-                        TextField(s.t("Rechercher", "Search"), text: $searchText)
-                            .font(.subheadline)
+                        XOSTextField(
+                            id: "settings_search",
+                            placeholder: s.t("Rechercher", "Search"),
+                            text: $searchText
+                        )
                         if !searchText.isEmpty {
                             Button { searchText = "" } label: {
                                 Image(systemName: "xmark.circle.fill")

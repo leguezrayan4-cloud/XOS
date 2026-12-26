@@ -710,3 +710,94 @@ extension View {
         }
     }
 }
+
+// MARK: - Animation universelle d'installation XOS (grille de carrés + vague diagonale)
+/// Animation officielle d'installation XOS, réutilisable partout dans le système :
+/// - Une grille de petits carrés remplit la zone (ex. l'icône d'une app)
+/// - Une vague diagonale invisible balaie du haut-gauche vers le bas-droit en illuminant les carrés
+/// - Le pourcentage d'avancement reste net et centré au milieu
+struct XOSInstallGridView: View {
+    let progress: Double
+    let accent: Color
+    var cornerRadius: CGFloat = 14
+    var gridSize: Int = 6
+    var showPercentage: Bool = true
+    var fontSize: CGFloat = 12
+
+    var body: some View {
+        let clamped = min(1.0, max(0.0, progress))
+        let pct = Int((clamped * 100).rounded())
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+            let t = context.date.timeIntervalSinceReferenceDate
+            let maxDiag = Double(max(1, (gridSize - 1) * 2))
+            // Position continue de la vague (du coin haut-gauche au coin bas-droit, avec léger dépassement pour boucle fluide)
+            let cycle = t.truncatingRemainder(dividingBy: 1.65) / 1.65
+            let waveCenter = -1.6 + cycle * (maxDiag + 3.2)
+
+            ZStack {
+                shape
+                    .fill(Color.black.opacity(0.68))
+
+                GeometryReader { geo in
+                    let pad: CGFloat = max(4, min(geo.size.width, geo.size.height) * 0.11)
+                    let gap: CGFloat = max(2, min(geo.size.width, geo.size.height) * 0.045)
+                    let totalGap = gap * CGFloat(gridSize - 1)
+                    let usableW = max(8, geo.size.width - pad * 2 - totalGap)
+                    let usableH = max(8, geo.size.height - pad * 2 - totalGap)
+                    let cellW = usableW / CGFloat(gridSize)
+                    let cellH = usableH / CGFloat(gridSize)
+
+                    VStack(spacing: gap) {
+                        ForEach(0..<gridSize, id: \.self) { row in
+                            HStack(spacing: gap) {
+                                ForEach(0..<gridSize, id: \.self) { col in
+                                    let diag = Double(row + col)
+                                    let dist = abs(diag - waveCenter)
+                                    // Intensité de la vague diagonale (courbe douce autour du front invisible)
+                                    let wave = max(0.0, 1.0 - dist / 2.2)
+                                    let waveEased = wave * wave
+                                    // Progression globale qui allume progressivement davantage de carrés
+                                    let cellThreshold = (diag + Double(row % 2) * 0.2) / max(1.0, maxDiag)
+                                    let isDone = clamped >= cellThreshold * 0.92
+                                    let baseOpacity = isDone ? 0.34 : 0.12
+                                    let glowOpacity = min(1.0, baseOpacity + waveEased * 0.88)
+                                    let tileColor = waveEased > 0.28 || isDone ? accent : Color.white
+
+                                    RoundedRectangle(cornerRadius: max(1.5, min(cellW, cellH) * 0.26), style: .continuous)
+                                        .fill(tileColor.opacity(glowOpacity))
+                                        .frame(width: cellW, height: cellH)
+                                        .scaleEffect(0.86 + waveEased * 0.16)
+                                }
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+
+                if showPercentage {
+                    Text("\(pct)%")
+                        .font(.system(size: fontSize, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(
+                            Capsule()
+                                .fill(Color.black.opacity(0.62))
+                                .overlay(
+                                    Capsule()
+                                        .stroke(accent.opacity(0.45), lineWidth: 0.7)
+                                )
+                        )
+                }
+            }
+            .clipShape(shape)
+            .overlay(
+                shape.stroke(accent.opacity(0.35), lineWidth: 0.9)
+            )
+        }
+    }
+}
+

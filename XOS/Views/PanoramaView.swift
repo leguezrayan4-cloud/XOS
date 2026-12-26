@@ -15,10 +15,31 @@ struct PanoramaView: View {
     @State private var dragAxis: Int = 0 // 0=libre, 1=horizontal, 2=vertical
     @State private var draggedID: String? = nil
     @State private var isOpeningApp: Bool = false
+    @State private var emptyAutoCloseWork: DispatchWorkItem? = nil
 
     private var switcherApps: [XOSAppItem] {
-        let lookup = Dictionary(uniqueKeysWithValues: xBaseApps.map { ($0.id, $0) })
+        let lookup = Dictionary(uniqueKeysWithValues: s.allAvailableApps.map { ($0.id, $0) })
         return s.recentApps.compactMap { lookup[$0] }
+    }
+
+    private func scheduleEmptyAutoCloseIfNeeded() {
+        emptyAutoCloseWork?.cancel()
+        emptyAutoCloseWork = nil
+        guard switcherApps.isEmpty else { return }
+        let work = DispatchWorkItem {
+            if s.showPano && switcherApps.isEmpty {
+                withAnimation(.spring(response: 0.30, dampingFraction: 0.98)) {
+                    s.goHome()
+                }
+            }
+        }
+        emptyAutoCloseWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: work)
+    }
+
+    private func cancelEmptyAutoClose() {
+        emptyAutoCloseWork?.cancel()
+        emptyAutoCloseWork = nil
     }
 
     var body: some View {
@@ -133,7 +154,10 @@ struct PanoramaView: View {
                                                 withAnimation(.interactiveSpring(response: 0.26, dampingFraction: 0.94)) {
                                                     verticalOffsets.removeValue(forKey: app.id)
                                                     s.closeAppCard(app.id)
-                                                    if activeIndex >= max(0, s.recentApps.count) {
+                                                    if s.recentApps.isEmpty {
+                                                        cancelEmptyAutoClose()
+                                                        s.goHome()
+                                                    } else if activeIndex >= max(0, s.recentApps.count) {
                                                         activeIndex = max(0, s.recentApps.count - 1)
                                                     }
                                                 }
@@ -157,9 +181,8 @@ struct PanoramaView: View {
                         }
                     }
                     .frame(width: geo.size.width, height: geo.size.height)
-                    .contentShape(Rectangle())
-                    .gesture(
-                        DragGesture(minimumDistance: 8)
+                    .simultaneousGesture(
+                        DragGesture(minimumDistance: 12)
                             .onChanged { v in
                                 guard dragAxis == 0 || dragAxis == 1 else { return }
                                 dragAxis = 1
@@ -191,6 +214,15 @@ struct PanoramaView: View {
             dragAxis = 0
             draggedID = nil
             isOpeningApp = false
+            scheduleEmptyAutoCloseIfNeeded()
+        }
+        .onDisappear {
+            cancelEmptyAutoClose()
+        }
+        .onChange(of: s.recentApps.count) { count in
+            if count > 0 {
+                cancelEmptyAutoClose()
+            }
         }
     }
 }

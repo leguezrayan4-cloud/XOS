@@ -361,7 +361,7 @@ struct RootView: View {
         case "store_music", "store_files", "store_calendar", "store_translate", "store_maps", "store_mail":
             XStoreMiniAppView(appID: id)
         default:
-            if let app = xBaseApps.first(where: { $0.id == id }) {
+            if let app = s.allAvailableApps.first(where: { $0.id == id }) {
                 VStack(spacing: 18) {
                     Spacer()
                     Image(systemName: app.symbol)

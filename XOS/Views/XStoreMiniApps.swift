@@ -211,8 +211,7 @@ private struct XFilesMiniApp: View {
 
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField(s.t("Rechercher un dossier...", "Search folder..."), text: $searchText)
-                    .font(.subheadline)
+                XOSTextField(id: "xfiles_search", placeholder: s.t("Rechercher un dossier...", "Search folder..."), text: $searchText)
             }
             .padding(.horizontal, 14)
             .frame(height: 42)
@@ -277,8 +276,7 @@ private struct XCalendarMiniApp: View {
             .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 22, sharp: 5, glowIntensity: 0.65)
 
             HStack(spacing: 8) {
-                TextField(s.t("Ajouter un rappel...", "Add reminder..."), text: $newEvent)
-                    .font(.subheadline)
+                XOSTextField(id: "xcalendar_add", placeholder: s.t("Ajouter un rappel...", "Add reminder..."), text: $newEvent)
                     .padding(.horizontal, 12)
                     .frame(height: 42)
                     .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 14, sharp: 4, glowIntensity: 0.45)
@@ -390,8 +388,7 @@ private struct XTranslateMiniApp: View {
             .padding(.vertical, 8)
             .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 16, sharp: 4, glowIntensity: 0.55)
 
-            TextField(s.t("Saisis un mot ou une phrase...", "Enter a word or phrase..."), text: $inputText)
-                .font(.body)
+            XOSTextField(id: "xtranslate_input", placeholder: s.t("Saisis un mot ou une phrase...", "Enter a word or phrase..."), text: $inputText)
                 .padding(14)
                 .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 18, sharp: 5, glowIntensity: 0.5)
 
@@ -457,8 +454,7 @@ private struct XMapsMiniApp: View {
 
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField(s.t("Rechercher un lieu...", "Search a place..."), text: $query)
-                    .font(.subheadline)
+                XOSTextField(id: "xmaps_search", placeholder: s.t("Rechercher un lieu...", "Search a place..."), text: $query)
             }
             .padding(.horizontal, 14)
             .frame(height: 42)

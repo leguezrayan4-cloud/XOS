@@ -188,21 +188,15 @@ struct XStoreView: View {
                 Spacer(minLength: 4)
 
                 if let progress = s.installingProgress[app.id] {
-                    VStack(spacing: 4) {
-                        Text("\(Int((progress * 100).rounded()))%")
-                            .font(.caption2.weight(.bold))
-                            .monospacedDigit()
-                            .foregroundStyle(s.accentColor)
-                        ZStack(alignment: .leading) {
-                            Capsule()
-                                .fill(Color.primary.opacity(0.14))
-                                .frame(width: 66, height: 6)
-                            Capsule()
-                                .fill(s.accentColor)
-                                .frame(width: max(6, 66 * CGFloat(progress)), height: 6)
-                        }
-                    }
-                    .frame(width: 72)
+                    XOSInstallGridView(
+                        progress: progress,
+                        accent: s.accentColor,
+                        cornerRadius: 12,
+                        gridSize: 5,
+                        showPercentage: true,
+                        fontSize: 11
+                    )
+                    .frame(width: 48, height: 48)
                 } else if app.isInstalled {
                     Button {
                         XOSHaptics.light()

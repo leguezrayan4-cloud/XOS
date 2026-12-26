@@ -277,21 +277,15 @@ struct HomeView: View {
                                 .opacity(installProg == nil ? 1.0 : 0.72)
 
                                 if let p = installProg {
-                                    VStack(spacing: 4) {
-                                        Text("\(Int((p * 100).rounded()))%")
-                                            .font(.system(size: 11, weight: .bold, design: .rounded))
-                                            .foregroundStyle(.white)
-                                        ZStack(alignment: .leading) {
-                                            Capsule()
-                                                .fill(Color.white.opacity(0.24))
-                                                .frame(width: tileSize - 14, height: 5)
-                                            Capsule()
-                                                .fill(s.accentColor)
-                                                .frame(width: max(5, (tileSize - 14) * CGFloat(p)), height: 5)
-                                        }
-                                    }
+                                    XOSInstallGridView(
+                                        progress: p,
+                                        accent: s.accentColor,
+                                        cornerRadius: s.iconShape.radius(for: tileSize),
+                                        gridSize: 6,
+                                        showPercentage: true,
+                                        fontSize: 12
+                                    )
                                     .frame(width: tileSize, height: tileSize)
-                                    .background(Color.black.opacity(0.55), in: RoundedRectangle(cornerRadius: s.iconShape.radius(for: tileSize), style: .continuous))
                                 }
                             }
                             .frame(height: cellHeight, alignment: .top)
@@ -800,7 +794,7 @@ struct HomeView: View {
         let idx = selectedDockEditIndex ?? 0
         return ScrollView {
             LazyVStack(spacing: 8) {
-                ForEach(xBaseApps, id: \.id) { (app: XOSAppItem) in
+                ForEach(s.allAvailableApps, id: \.id) { (app: XOSAppItem) in
                     let isCurrent = s.dockAppIDs.indices.contains(idx) && s.dockAppIDs[idx] == app.id
                     Button {
                         XOSHaptics.light()

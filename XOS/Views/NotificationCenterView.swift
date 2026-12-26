@@ -151,7 +151,7 @@ struct XOSNotificationStackList: View {
     @ViewBuilder
     private func groupView(appID: String, items: [XOSNotification]) -> some View {
         let isExpanded = expandedApps.contains(appID)
-        let app = xBaseApps.first(where: { $0.id == appID })
+        let app = s.allAvailableApps.first(where: { $0.id == appID })
         let appLabel = app.map { s.appName($0) } ?? s.t("Système", "System")
 
         if items.count <= 1 || !isExpanded {

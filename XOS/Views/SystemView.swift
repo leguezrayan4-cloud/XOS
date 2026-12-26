@@ -115,7 +115,7 @@ struct SystemView: View {
         card(title: s.t("État de XOS", "XOS Status"), icon: "cpu.fill") {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                 statTile(label: s.t("Version", "Version"), value: "\(appVersion) (\(buildNumber))")
-                statTile(label: s.t("Applis", "Apps"), value: "\(xBaseApps.count)")
+                statTile(label: s.t("Applis", "Apps"), value: "\(s.allAvailableApps.count)")
                 statTile(label: s.t("Photos", "Photos"), value: "\(s.photos.count)")
                 statTile(label: s.t("Ouvertes", "Open"), value: "\(s.recentApps.count)")
             }
