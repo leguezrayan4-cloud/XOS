@@ -27,3 +27,4 @@ targets:
         INFOPLIST_KEY_NSCameraUsageDescription: "XOS utilise la caméra pour prendre des photos dans Photos de XOS."
         INFOPLIST_KEY_NSFaceIDUsageDescription: "XOS utilise Face ID pour déverrouiller ton écran."
         INFOPLIST_KEY_CFBundleDisplayName: "XOS"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
