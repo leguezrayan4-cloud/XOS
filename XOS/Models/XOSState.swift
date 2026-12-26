@@ -717,6 +717,7 @@ final class XOSState: ObservableObject {
             openAppID = nil
         }
         if recentApps.isEmpty {
+            openAppID = nil
             showPano = false
         }
     }
