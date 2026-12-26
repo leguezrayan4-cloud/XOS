@@ -485,6 +485,7 @@ struct SettingsView: View {
         case .wifi: return "Wi-Fi"
         case .display: return s.t("Affichage", "Display")
         case .home: return s.t("Accueil", "Home")
+        case .keyboard: return s.t("Clavier XOS", "XOS Keyboard")
         case .lock: return s.t("Verrouillage", "Lock Screen")
         case .notifications: return s.t("Notifications", "Notifications")
         case .general: return s.t("Général", "General")
