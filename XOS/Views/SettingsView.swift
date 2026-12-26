@@ -76,10 +76,9 @@ struct SettingsView: View {
                             .padding(.top, 4)
                             .padding(.bottom, 82)
                         }
-                        .id(page.id)
                         .scrollIndicators(.hidden)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                        .transition(.opacity)
                     } else if !searchText.trimmingCharacters(in: .whitespaces).isEmpty {
                         ScrollView {
                             VStack(spacing: 16) {
@@ -496,7 +495,8 @@ struct SettingsView: View {
     private func navRow(icon: String, title: String, status: String? = nil, page: XOSSettingsPage) -> some View {
         Button {
             XOSHaptics.light()
-            withAnimation(motion.micro) {
+            s.keyboard.dismiss()
+            withAnimation(.easeInOut(duration: 0.22)) {
                 activePage = page
             }
         } label: {

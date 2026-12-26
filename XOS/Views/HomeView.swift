@@ -66,7 +66,7 @@ struct HomeView: View {
                         .transition(.move(edge: .top).combined(with: .opacity))
 
                 } else {
-                    Spacer().frame(height: 44)
+                    Spacer().frame(height: 54)
                 }
 
                 // Zone de pages
@@ -896,6 +896,23 @@ struct XOSAppIconTile: View {
     let style: XOSIconStyle
     let accent: Color
     let showLabel: Bool
+    static func customIconName(for appID: String) -> String? {
+        switch appID {
+        case "settings": return "icon_settings"
+        case "camera": return "icon_camera"
+        case "photos": return "icon_photos"
+        case "system": return "icon_system"
+        case "xstore": return "icon_xstore"
+        case "notes": return "icon_notes"
+        case "clock": return "icon_clock"
+        case "calculator": return "icon_calculator"
+        case "xai": return "icon_xai"
+        case "weather": return "icon_weather"
+        case "browser": return "icon_browser"
+        default: return nil
+        }
+    }
+
     var badgeCount: Int = 0
 
     var body: some View {
@@ -903,10 +920,31 @@ struct XOSAppIconTile: View {
         VStack(spacing: 6) {
             ZStack(alignment: .topTrailing) {
                 ZStack {
-                    iconBackground(radius: r)
-                    Image(systemName: app.symbol)
-                        .font(.system(size: size * 0.4, weight: .medium))
-                        .foregroundStyle(iconForeground)
+                    if let assetName = Self.customIconName(for: app.id),
+                       UIImage(named: assetName) != nil {
+                        Image(assetName)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: size, height: size)
+                            .clipShape(RoundedRectangle(cornerRadius: r, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: r, style: .continuous)
+                                    .stroke(
+                                        LinearGradient(
+                                            colors: [Color.white.opacity(0.30), Color.white.opacity(0.06)],
+                                            startPoint: .topLeading,
+                                            endPoint: .bottomTrailing
+                                        ),
+                                        lineWidth: 0.9
+                                    )
+                            )
+                            .shadow(color: Color.black.opacity(0.35), radius: 5, y: 2)
+                    } else {
+                        iconBackground(radius: r)
+                        Image(systemName: app.symbol)
+                            .font(.system(size: size * 0.4, weight: .medium))
+                            .foregroundStyle(iconForeground)
+                    }
                 }
                 .frame(width: size, height: size)
 

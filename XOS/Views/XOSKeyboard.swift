@@ -127,7 +127,7 @@ struct XOSTextField: View {
                     .font(.subheadline)
                     .foregroundStyle(s.isDark ? Color.white.opacity(0.45) : Color.black.opacity(0.40))
                     .lineLimit(1)
-                    .padding(.leading, 3)
+                    .padding(.leading, 1)
             } else {
                 Text(isSecure ? String(repeating: "•", count: text.count) : text)
                     .font(.subheadline)
@@ -200,7 +200,7 @@ private struct XOSKeyButton: View {
     var isDark: Bool
     var isAccent: Bool = false
     var isActive: Bool = false
-    var height: CGFloat = 53
+    var height: CGFloat = 55
     var accents: [String] = []
     var onLongAccent: ((String) -> Void)? = nil
     let action: () -> Void
@@ -452,7 +452,7 @@ struct XOSKeyboardView: View {
                 if s.keyboardShowNumberRow && !showNumbers {
                     HStack(spacing: 5) {
                         ForEach(rowNums, id: \.self) { n in
-                            XOSKeyButton(label: n, style: s.keyboardStyle, accent: s.accentColor, isDark: s.isDark, height: 45) {
+                            XOSKeyButton(label: n, style: s.keyboardStyle, accent: s.accentColor, isDark: s.isDark, height: 48) {
                                 manager.insert(n)
                             }
                         }
@@ -738,7 +738,7 @@ struct XOSKeyboardView: View {
                         Text(emoji)
                             .font(.system(size: 24))
                             .frame(maxWidth: .infinity)
-                            .frame(height: 45)
+                            .frame(height: 48)
                             .background(
                                 RoundedRectangle(cornerRadius: 9, style: .continuous)
                                     .fill(s.isDark ? Color.white.opacity(0.06) : Color.black.opacity(0.04))
@@ -788,7 +788,7 @@ struct XOSKeyboardPreview: View {
                         style: s.keyboardStyle,
                         accent: s.accentColor,
                         isDark: s.isDark,
-                        height: 45
+                        height: 48
                     ) {
                         lastTyped.append(k)
                         if lastTyped.count > 18 {

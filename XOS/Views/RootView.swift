@@ -620,7 +620,7 @@ private struct XOSKeyboardLiftModifier: ViewModifier {
 
     private var liftOffset: CGFloat {
         guard manager.isVisible else { return 0 }
-        let keyboardEstimatedHeight: CGFloat = 315
+        let keyboardEstimatedHeight: CGFloat = 335
         let keyboardTopY = screenHeight - keyboardEstimatedHeight
         let clearance: CGFloat = 18
         if manager.activeFieldGlobalY > 0 && manager.activeFieldGlobalY + clearance > keyboardTopY {

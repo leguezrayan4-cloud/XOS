@@ -210,19 +210,34 @@ struct XOSSearchView: View {
                 Spacer(minLength: 0)
 
                 ZStack {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [item.color.opacity(0.92), item.secondaryColor.opacity(0.75)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
+                    if item.kind == .app,
+                       let assetName = XOSAppIconTile.customIconName(for: item.id.replacingOccurrences(of: "app:", with: "")),
+                       UIImage(named: assetName) != nil {
+                        Image(assetName)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 40, height: 40)
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .stroke(Color.white.opacity(0.26), lineWidth: 0.8)
                             )
-                        )
-                        .frame(width: 40, height: 40)
-                        .shadow(color: item.color.opacity(0.42), radius: 8, y: 3)
-                    Image(systemName: item.icon)
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(.white)
+                            .shadow(color: Color.black.opacity(0.35), radius: 6, y: 2)
+                    } else {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [item.color.opacity(0.92), item.secondaryColor.opacity(0.75)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                            .frame(width: 40, height: 40)
+                            .shadow(color: item.color.opacity(0.42), radius: 8, y: 3)
+                        Image(systemName: item.icon)
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(.white)
+                    }
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
