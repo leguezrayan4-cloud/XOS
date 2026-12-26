@@ -429,149 +429,207 @@ struct NotificationCenterView: View {
     @State private var didLockFromPull: Bool = false
 
     var body: some View {
-        let lockProgress = min(1.0, max(0.0, Double(pullDownOffset / 135.0)))
-        ZStack {
-            Rectangle()
-                .fill(.ultraThinMaterial)
-                .overlay(Color.black.opacity(s.isDark ? 0.52 : 0.30))
-                .opacity(max(0.08, 1.0 - lockProgress * 0.88))
-                .ignoresSafeArea()
-                .onTapGesture {
-                    withAnimation(.spring(response: 0.36, dampingFraction: 0.88)) {
-                        s.showNC = false
-                    }
-                }
+        GeometryReader { geo in
+            let screenH = max(1, geo.size.height)
+            let progress = min(1.0, max(0.0, Double(pullDownOffset / screenH)))
+            let elementsAlpha = min(1.0, max(0.0, (progress - 0.18) / 0.62))
 
-            VStack(spacing: 12) {
-                // Date & grande horloge façon iOS (cohérente avec l'écran verrouillé)
-                // Continuer de glisser vers le bas déplace l'heure vers la position de l'écran verrouillé
-                TimelineView(.everyMinute) { ctx in
-                    VStack(spacing: 2) {
-                        Image(systemName: lockProgress > 0.72 ? "lock.fill" : "lock.open.fill")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(.white.opacity(lockProgress))
-                            .scaleEffect(0.75 + lockProgress * 0.25)
-                            .padding(.bottom, 2)
-                        Text(ncDateText(ctx.date))
-                            .font(.system(size: 20, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.92))
-                            .shadow(color: .black.opacity(0.24), radius: 5, y: 2)
-                        Text(ncTimeText(ctx.date))
-                            .font(.system(size: 84, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .tracking(-2)
-                            .foregroundStyle(.white)
-                            .shadow(color: .black.opacity(0.24), radius: 10, y: 3)
-                    }
-                    .padding(.top, 58)
-                    .scaleEffect(1.0 + min(0.05, pullDownOffset / 2000.0))
-                    .offset(y: min(72, pullDownOffset * 0.46))
-                }
-
-                // En-tête façon iOS (glisse et s'efface proprement pendant le passage vers l'écran verrouillé)
-                VStack(spacing: 12) {
-                HStack(alignment: .center) {
-                    Text(s.t("Centre de notifications", "Notification Center"))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary.opacity(0.86))
-
-                    Spacer()
-
-                    if !s.notifications.isEmpty {
-                        Button {
-                            XOSHaptics.medium()
-                            withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
-                                s.clearAllNotifications()
-                            }
-                        } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: "xmark")
-                                    .font(.system(size: 10, weight: .bold))
-                                Text(s.t("Effacer", "Clear"))
-                                    .font(.caption.weight(.semibold))
-                            }
-                            .foregroundStyle(.primary)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(.ultraThinMaterial, in: Capsule())
-                            .overlay(
-                                Capsule().stroke(s.isDark ? Color.white.opacity(0.18) : Color.black.opacity(0.1), lineWidth: 1)
-                            )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 10)
-
-                if s.notifications.isEmpty {
-                    Spacer()
-                    VStack(spacing: 10) {
-                        Image(systemName: "bell.slash")
-                            .font(.system(size: 38, weight: .ultraLight))
-                            .foregroundStyle(.secondary)
-                        Text(s.t("Aucune notification", "No notifications"))
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                } else {
-                    ScrollView(showsIndicators: false) {
-                        XOSNotificationStackList(
-                            isLockScreen: false,
-                            onOpenApp: { appID in
-                                s.openApp(appID)
-                            }
-                        )
-                        .padding(.horizontal, 18)
-                        .padding(.top, 4)
-                        .padding(.bottom, 18)
-                    }
-                }
-
-                }
-                .opacity(max(0.0, 1.0 - lockProgress * 1.25))
-                .offset(y: min(55, pullDownOffset * 0.35))
-
-                // Barre inférieure façon iOS pour remonter
-                Capsule()
-                    .fill(Color.primary.opacity(0.32))
-                    .frame(width: 134, height: 5)
-                    .padding(.bottom, 10)
-                    .opacity(max(0.0, 1.0 - lockProgress * 1.4))
-            }
-        }
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 16)
-                .onChanged { v in
-                    let dy = v.translation.height
-                    let dx = v.translation.width
-                    guard dy > 0 && abs(dy) > abs(dx) * 1.25 else { return }
-                    guard !didLockFromPull else { return }
-                    pullDownOffset = dy
-                }
-                .onEnded { v in
-                    guard !didLockFromPull else { return }
-                    let dy = v.translation.height
-                    let predY = v.predictedEndTranslation.height
-                    if dy > 130 || (dy > 60 && predY > 260) {
-                        didLockFromPull = true
-                        XOSHaptics.medium()
+            ZStack {
+                // Fond du Centre de notifications (bien net au repos)
+                Rectangle()
+                    .fill(.ultraThinMaterial)
+                    .overlay(Color.black.opacity(s.isDark ? 0.52 : 0.30))
+                    .ignoresSafeArea()
+                    .onTapGesture {
                         withAnimation(.spring(response: 0.36, dampingFraction: 0.88)) {
-                            pullDownOffset = 0
                             s.showNC = false
-                            s.lock()
-                        }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                            didLockFromPull = false
-                        }
-                    } else {
-                        withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
-                            pullDownOffset = 0
                         }
                     }
+
+                VStack(spacing: 12) {
+                    TimelineView(.everyMinute) { ctx in
+                        VStack(spacing: 2) {
+                            Text(ncDateText(ctx.date))
+                                .font(.system(size: 20, weight: .semibold, design: .rounded))
+                                .foregroundStyle(.white.opacity(0.92))
+                                .shadow(color: .black.opacity(0.24), radius: 5, y: 2)
+                            Text(ncTimeText(ctx.date))
+                                .font(.system(size: 84, weight: .bold, design: .rounded))
+                                .monospacedDigit()
+                                .tracking(-2)
+                                .foregroundStyle(.white)
+                                .shadow(color: .black.opacity(0.24), radius: 10, y: 3)
+                        }
+                        .padding(.top, 58)
+                    }
+
+                    HStack(alignment: .center) {
+                        Text(s.t("Centre de notifications", "Notification Center"))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary.opacity(0.86))
+
+                        Spacer()
+
+                        if !s.notifications.isEmpty {
+                            Button {
+                                XOSHaptics.medium()
+                                withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                                    s.clearAllNotifications()
+                                }
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 10, weight: .bold))
+                                    Text(s.t("Effacer", "Clear"))
+                                        .font(.caption.weight(.semibold))
+                                }
+                                .foregroundStyle(.primary)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(.ultraThinMaterial, in: Capsule())
+                                .overlay(
+                                    Capsule().stroke(s.isDark ? Color.white.opacity(0.18) : Color.black.opacity(0.1), lineWidth: 1)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 10)
+
+                    if s.notifications.isEmpty {
+                        Spacer()
+                        VStack(spacing: 10) {
+                            Image(systemName: "bell.slash")
+                                .font(.system(size: 38, weight: .ultraLight))
+                                .foregroundStyle(.secondary)
+                            Text(s.t("Aucune notification", "No notifications"))
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                    } else {
+                        ScrollView(showsIndicators: false) {
+                            XOSNotificationStackList(
+                                isLockScreen: false,
+                                onOpenApp: { appID in
+                                    s.openApp(appID)
+                                }
+                            )
+                            .padding(.horizontal, 18)
+                            .padding(.top, 4)
+                            .padding(.bottom, 18)
+                        }
+                    }
+
+                    Capsule()
+                        .fill(Color.primary.opacity(0.32))
+                        .frame(width: 134, height: 5)
+                        .padding(.bottom, 10)
                 }
-        )
+
+                // Rideau continu de l'écran verrouillé qui descend 1-pour-1 avec le doigt
+                // Si tu remontes avant presque tout en bas (< 78 %), il repart exactement avec la même fluidité
+                if pullDownOffset > 1 {
+                    ZStack {
+                        XOSWallpaperBackground(isLockScreen: true)
+                            .ignoresSafeArea()
+
+                        VStack(spacing: 0) {
+                            TimelineView(.everyMinute) { ctx in
+                                VStack(spacing: 6) {
+                                    Image(systemName: "lock.open.fill")
+                                        .font(.system(size: 17, weight: .semibold))
+                                        .foregroundStyle(.white.opacity(elementsAlpha))
+                                        .scaleEffect(0.7 + elementsAlpha * 0.3)
+
+                                    Text(ncDateText(ctx.date))
+                                        .font(.system(size: 20, weight: .semibold, design: .rounded))
+                                        .foregroundStyle(.white.opacity(0.92))
+                                        .shadow(color: .black.opacity(0.24), radius: 5, y: 2)
+
+                                    Text(ncTimeText(ctx.date))
+                                        .font(.system(size: 86, weight: .bold, design: .rounded))
+                                        .monospacedDigit()
+                                        .tracking(-2)
+                                        .foregroundStyle(.white)
+                                        .shadow(color: .black.opacity(0.26), radius: 10, y: 3)
+                                }
+                                .padding(.top, 72)
+                            }
+
+                            Spacer()
+
+                            HStack {
+                                Circle()
+                                    .fill(.ultraThinMaterial)
+                                    .frame(width: 50, height: 50)
+                                    .overlay(
+                                        Image(systemName: "flashlight.off.fill")
+                                            .font(.system(size: 19, weight: .medium))
+                                            .foregroundStyle(.white)
+                                    )
+                                Spacer()
+                                Circle()
+                                    .fill(.ultraThinMaterial)
+                                    .frame(width: 50, height: 50)
+                                    .overlay(
+                                        Image(systemName: "camera.fill")
+                                            .font(.system(size: 19, weight: .medium))
+                                            .foregroundStyle(.white)
+                                    )
+                            }
+                            .padding(.horizontal, 42)
+                            .padding(.bottom, 24)
+                            .opacity(elementsAlpha)
+                            .scaleEffect(0.82 + elementsAlpha * 0.18)
+
+                            Capsule()
+                                .fill(Color.white.opacity(0.72 * elementsAlpha))
+                                .frame(width: 134, height: 5)
+                                .padding(.bottom, 12)
+                        }
+                    }
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .offset(y: -screenH + min(screenH, pullDownOffset))
+                    .shadow(color: .black.opacity(0.35), radius: 18, y: 8)
+                    .allowsHitTesting(false)
+                }
+            }
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 14)
+                    .onChanged { v in
+                        guard !didLockFromPull else { return }
+                        let dy = v.translation.height
+                        let dx = v.translation.width
+                        guard dy > 0 && abs(dy) > abs(dx) * 1.15 else { return }
+                        pullDownOffset = max(0, dy)
+                    }
+                    .onEnded { v in
+                        guard !didLockFromPull else { return }
+                        let dy = v.translation.height
+                        // Verrouillage doux uniquement presque tout en bas (~78 %)
+                        if dy >= screenH * 0.78 {
+                            didLockFromPull = true
+                            XOSHaptics.medium()
+                            withAnimation(.interactiveSpring(response: 0.30, dampingFraction: 0.90)) {
+                                pullDownOffset = screenH
+                            }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                                s.softLock()
+                                pullDownOffset = 0
+                                didLockFromPull = false
+                            }
+                        } else {
+                            // Annulation fluide : le rideau remonte exactement là d'où il vient
+                            withAnimation(.interactiveSpring(response: 0.36, dampingFraction: 0.88)) {
+                                pullDownOffset = 0
+                            }
+                        }
+                    }
+            )
+        }
+        .ignoresSafeArea()
     }
 
     private func ncTimeText(_ d: Date) -> String {
