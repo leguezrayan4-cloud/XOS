@@ -390,6 +390,8 @@ final class XOSState: ObservableObject {
     // Système complet de notifications XOS
     @Published var notifications: [XOSNotification] = []
     @Published var showNC: Bool = false
+    /// Distance tirée au-delà de l'ouverture du centre (même geste continu vers le verrouillage)
+    @Published var ncPullDY: CGFloat = 0
     @Published var activeBanner: XOSBanner? = nil
     @Published var notifBannersEnabled: Bool = true
     @Published var notifBadgesEnabled: Bool = true
