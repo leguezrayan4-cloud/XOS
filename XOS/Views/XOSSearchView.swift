@@ -1,4 +1,5 @@
 import SwiftUI
+import Contacts
 
 private enum XOSSearchTab: String, CaseIterable {
     case all
@@ -10,6 +11,8 @@ private enum XOSSearchKind {
     case note
     case setting
     case bookmark
+    case web
+    case contact
 }
 
 private struct XOSSearchItem: Identifiable {
@@ -40,7 +43,74 @@ struct XOSSearchView: View {
         GridItem(.flexible(), spacing: 12)
     ]
 
+    @State private var webSuggestions: [String] = []
+    @State private var contactHits: [CNContact] = []
+
     var body: some View {
+        searchContent
+            .task(id: query) { await runSearch() }
+    }
+
+    private func runSearch() async {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else {
+            webSuggestions = []
+            contactHits = []
+            return
+        }
+        // Attend un court instant : si l'utilisateur continue d'écrire, cette recherche est annulée
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        guard !Task.isCancelled else { return }
+        let web = await XOSWebSuggest.fetch(q)
+        let contacts = await XOSContactSearch.search(q)
+        guard !Task.isCancelled else { return }
+        webSuggestions = web
+        contactHits = contacts
+    }
+
+    private func makeWebItem(_ text: String) -> XOSSearchItem {
+        XOSSearchItem(
+            id: "web:\(text)",
+            kind: .web,
+            badgeFr: "Web",
+            badgeEn: "Web",
+            title: text,
+            subtitle: s.t("Rechercher sur le web", "Search the web"),
+            icon: "globe",
+            color: s.accentColor,
+            secondaryColor: Color(hex: "06b6d4"),
+            action: {
+                let encoded = text.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? text
+                if let url = URL(string: "https://www.google.com/search?q=\(encoded)") {
+                    UIApplication.shared.open(url)
+                }
+            }
+        )
+    }
+
+    private func makeContactItem(_ contact: CNContact) -> XOSSearchItem {
+        let name = [contact.givenName, contact.familyName].filter { !$0.isEmpty }.joined(separator: " ")
+        let phone = contact.phoneNumbers.first?.value.stringValue ?? ""
+        return XOSSearchItem(
+            id: "contact:\(contact.identifier)",
+            kind: .contact,
+            badgeFr: "Contact",
+            badgeEn: "Contact",
+            title: name,
+            subtitle: phone.isEmpty ? s.t("Pas de numéro", "No number") : phone,
+            icon: "person.crop.circle.fill",
+            color: s.accentColor,
+            secondaryColor: Color(hex: "22c55e"),
+            action: {
+                let digits = phone.filter { $0.isNumber || $0 == "+" }
+                if !digits.isEmpty, let url = URL(string: "tel://" + digits) {
+                    UIApplication.shared.open(url)
+                }
+            }
+        )
+    }
+
+    var searchContent: some View {
         VStack(spacing: 14) {
             // Barre de recherche unique 100 % XOS (forme asymétrique + trait lumineux, zéro style iOS)
             HStack(spacing: 10) {
@@ -186,6 +256,8 @@ struct XOSSearchView: View {
                         s.lastTappedIconFrames["settings"] = rect
                     case .bookmark:
                         s.lastTappedIconFrames["browser"] = rect
+                    case .web, .contact:
+                        break
                     }
                 }
                 withAnimation(XOSMotion.shared.appTransition) {
@@ -294,7 +366,8 @@ struct XOSSearchView: View {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let source = selectedTab == .recent ? recentItems : allItems
         guard !q.isEmpty else { return source }
-        return allItems.filter {
+        let extra = webSuggestions.map { makeWebItem($0) } + contactHits.map { makeContactItem($0) }
+        return extra + allItems.filter {
             $0.title.localizedCaseInsensitiveContains(q) ||
             $0.subtitle.localizedCaseInsensitiveContains(q) ||
             $0.badgeFr.localizedCaseInsensitiveContains(q) ||
