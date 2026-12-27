@@ -18,15 +18,23 @@ struct RootView: View {
         return ids
     }
 
+    /// Léger recul de l'écran quand le centre de notifications ou de contrôle est ouvert
+    private var rootRecedeScale: Double {
+        1.0 - (s.showCC || s.showNC ? 0.03 : Double(topDragProgress) * 0.03)
+    }
+
     var body: some View {
         GeometryReader { geo in
             ZStack {
+                // Le fond d'écran recule avec le contenu : plus de bande visible sur les bords
                 if !s.setupDone || !s.isUnlocked || s.openAppID == nil {
                     XOSWallpaperBackground(isLockScreen: !s.isUnlocked)
+                        .scaleEffect(rootRecedeScale)
                 } else {
                     XOSWallpaperBackground(isLockScreen: false)
                         .blur(radius: 14)
                         .drawingGroup()
+                        .scaleEffect(rootRecedeScale)
                 }
 
                 if !s.setupDone {
@@ -174,7 +182,7 @@ struct RootView: View {
                         }
 
                     }
-                    .scaleEffect(1.0 - (s.showCC || s.showNC ? 0.03 : Double(topDragProgress) * 0.03))
+                    .scaleEffect(rootRecedeScale)
                     .modifier(XOSKeyboardLiftModifier(manager: s.keyboard, screenHeight: geo.size.height))
 
                     // Centre de notifications (hors scaleEffect : couvre 100 % des bords sans bande noire)
@@ -194,7 +202,7 @@ struct RootView: View {
                     if s.showCC || (topDragKind == .cc && topDragProgress > 0.01) {
                         let p: CGFloat = topDragKind == .cc ? topDragProgress : (s.showCC ? 1.0 : 0.0)
                         ControlCenterView()
-                            .offset(y: (1.0 - p) * -32)
+                            .offset(y: -(1.0 - p) * UIScreen.main.bounds.height)
                             .opacity(Double(p))
                             .ignoresSafeArea()
                             .allowsHitTesting(s.showCC || topDragKind == .cc)
@@ -313,7 +321,7 @@ struct RootView: View {
                     topDragProgress = 0
                     return
                 }
-                topDragProgress = min(1.0, max(0.0, dy / 200.0))
+                topDragProgress = min(1.0, max(0.0, dy / (kind == .cc ? 320.0 : 200.0)))
             }
             .onEnded { v in
                 guard let k = topDragKind else { return }
@@ -334,7 +342,7 @@ struct RootView: View {
                     }
                     return
                 }
-                withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
+                withAnimation(XOSMotion.shared.panelSnap) {
                     if topDragProgress > 0.32 || (dy > 30 && predicted > 190) {
                         if k == .cc { s.showCC = true } else { s.showNC = true }
                     }
@@ -351,12 +359,12 @@ struct RootView: View {
                 let dx = v.translation.width
                 guard dy < 0, abs(dy) > abs(dx) * 0.8 else { return }
                 topDragKind = kind
-                topDragProgress = min(1.0, max(0.0, 1.0 + dy / 200.0))
+                topDragProgress = min(1.0, max(0.0, 1.0 + dy / (kind == .cc ? 320.0 : 200.0)))
             }
             .onEnded { v in
                 guard let k = topDragKind else { return }
                 let predicted = v.predictedEndTranslation.height
-                withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
+                withAnimation(XOSMotion.shared.panelSnap) {
                     if topDragProgress < 0.68 || predicted < -150 {
                         if k == .cc { s.showCC = false } else { s.showNC = false }
                     }
