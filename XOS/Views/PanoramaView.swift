@@ -10,8 +10,8 @@ struct PanoramaView: View {
 
     /// Position continue de la roue, en nombre de cartes (0 = première carte)
     @State private var wheel: CGFloat = 0
-    /// Déplacement du doigt en cours
-    @State private var dragY: CGFloat = 0
+    /// Déplacement horizontal du doigt en cours (fait tourner la roue)
+    @State private var dragX: CGFloat = 0
     /// Carte en cours de fermeture (glisse vers le haut)
     @State private var closingID: String? = nil
     @State private var closingOffset: CGFloat = 0
@@ -29,8 +29,8 @@ struct PanoramaView: View {
             let H = max(1, geo.size.height)
             let cardW = W * 0.76
             let cardH = min(H * 0.62, cardW * 1.45)
-            let step = cardH * 0.56
-            let current = wheel - dragY / step          // position effective pendant le geste
+            let step = cardW * 0.62
+            let current = wheel - dragX / step          // position effective pendant le geste
 
             ZStack {
                 Color.black.opacity(s.isDark ? 0.18 : 0.06)
@@ -62,8 +62,8 @@ struct PanoramaView: View {
                             )
                             .scaleEffect(1 - 0.14 * min(dist, 1.2))
                             .opacity(isClosing ? 0 : 1 - 0.5 * min(dist, 1.4))
-                            .rotation3DEffect(.degrees(Double(-d) * 14), axis: (x: 1, y: 0, z: 0), perspective: 0.5)
-                            .offset(y: d * step + (isClosing ? closingOffset : 0))
+                            .rotation3DEffect(.degrees(Double(d) * -18), axis: (x: 0, y: 1, z: 0), perspective: 0.45)
+                            .offset(x: d * step, y: isClosing ? closingOffset : 0)
                             .zIndex(1 - Double(min(dist, 1)))
                             .onTapGesture {
                                 if Int(round(current)) == i { s.openApp(app.id) }
@@ -77,20 +77,21 @@ struct PanoramaView: View {
             .gesture(
                 DragGesture(minimumDistance: 6)
                     .onChanged { v in
-                        dragY = v.translation.height
+                        dragX = v.translation.width
                     }
                     .onEnded { v in
                         let dy = v.translation.height
                         let predY = v.predictedEndTranslation.height
+                        let predX = v.predictedEndTranslation.width
                         let centreIdx = Int(round(current))
                         let count = apps.count
-                        guard count > 0 else { dragY = 0; return }
+                        guard count > 0 else { dragX = 0; return }
 
                         // Glisser rapide vers le haut sur la carte centrale : fermer l'app
-                        if centreIdx >= 0 && centreIdx < count && (dy < -90 || predY < -200) {
+                        if centreIdx >= 0 && centreIdx < count && abs(dy) > abs(v.translation.width) && (dy < -90 || predY < -200) {
                             let id = apps[centreIdx].id
                             closingID = id
-                            dragY = 0
+                            dragX = 0
                             withAnimation(XOSMotion.shared.panelDismiss) {
                                 closingOffset = -H
                             }
@@ -105,11 +106,11 @@ struct PanoramaView: View {
                         }
 
                         // Sinon : la roue se cale sur la carte la plus proche, avec un ressort
-                        let predicted = wheel - predY / step
+                        let predicted = wheel - predX / step
                         let target = CGFloat(min(max(0, Int(round(predicted))), max(0, count - 1)))
                         withAnimation(XOSMotion.shared.panelSnap) {
                             wheel = target
-                            dragY = 0
+                            dragX = 0
                         }
                     }
             )
