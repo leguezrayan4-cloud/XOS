@@ -147,14 +147,31 @@ final class XOSMotion: ObservableObject {
     }
 
     /// Ouverture / fermeture d'apps et Panorama
+    /// iOS n'a quasiment pas de rebond sur le zoom d'ouverture d'app (ressort proche du critique) :
+    /// dampingFraction élevé = pas d'overshoot visible, juste une décélération douce.
     var appTransition: Animation {
         switch profile {
         case .fluid:
-            return .spring(response: 0.38, dampingFraction: 0.78)
+            return .spring(response: 0.46, dampingFraction: 0.90)
         case .snappy:
-            return .spring(response: 0.21, dampingFraction: 0.96)
+            return .spring(response: 0.30, dampingFraction: 0.97)
         case .reduced:
-            return .easeOut(duration: 0.14)
+            return .easeOut(duration: 0.16)
+        }
+    }
+
+    /// Ressort "attrapé en vol" qui tient compte de la vitesse du geste au relâché (Centre de
+    /// contrôle / notifications, tiroirs). Sans ça, un flick rapide et un relâché lent produisent
+    /// la même courbe de retour, ce qui donne un effet de rattrapage saccadé.
+    /// `velocity` : vitesse normalisée (en unités de progression 0→1 par seconde).
+    func interactiveSnap(velocity: CGFloat) -> Animation {
+        switch profile {
+        case .fluid:
+            return .interpolatingSpring(mass: 1.0, stiffness: 210, damping: 26, initialVelocity: velocity)
+        case .snappy:
+            return .interpolatingSpring(mass: 0.9, stiffness: 320, damping: 30, initialVelocity: velocity)
+        case .reduced:
+            return .easeOut(duration: 0.16)
         }
     }
 
