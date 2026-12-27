@@ -374,6 +374,10 @@ final class XOSState: ObservableObject {
     // Système complet de notifications XOS
     @Published var notifications: [XOSNotification] = []
     @Published var showNC: Bool = false
+    /// Apps dont les notifications sont coupées (aucune notification, ni bannière, ni badge)
+    @Published var notifMutedApps: Set<String> = []
+    /// Apps qui n'affichent pas de bannière (elles restent dans le centre de notifications)
+    @Published var notifNoBannerApps: Set<String> = []
     /// Dossiers de l'accueil, indexés par leur identifiant « f:… » présent dans homeSlots
     @Published var folders: [String: XOSFolder] = [:]
     /// Dossier actuellement ouvert dans la fenêtre centrale
@@ -578,6 +582,8 @@ final class XOSState: ObservableObject {
             notifications = nf
         }
         notifBannersEnabled = d.object(forKey: "xos_notif_banners") as? Bool ?? true
+        notifMutedApps = Set(d.stringArray(forKey: "xos_notif_muted_apps") ?? [])
+        notifNoBannerApps = Set(d.stringArray(forKey: "xos_notif_nobanner_apps") ?? [])
         notifBadgesEnabled = d.object(forKey: "xos_notif_badges") as? Bool ?? true
         notifHapticsEnabled = d.object(forKey: "xos_notif_haptics") as? Bool ?? true
         notifHideContentLocked = d.object(forKey: "xos_notif_hide_locked") as? Bool ?? true
@@ -1100,6 +1106,8 @@ final class XOSState: ObservableObject {
     }
 
     func showXOSNotification(title: String, message: String, symbol: String = "bell.fill", appID: String = "system", haptic: Bool = true) {
+        // App coupée : aucune notification (pas de centre, pas de bannière, pas de badge)
+        if notifMutedApps.contains(appID) { return }
         let item = XOSNotification(appID: appID, title: title, message: message, symbol: symbol, createdAt: Date(), isRead: false)
         notifications.insert(item, at: 0)
         if notifications.count > 50 {
@@ -1119,7 +1127,7 @@ final class XOSState: ObservableObject {
             }
         }
 
-        guard notifBannersEnabled && !focusOn else { return }
+        guard notifBannersEnabled && !focusOn && !notifNoBannerApps.contains(appID) else { return }
         bannerDismissWork?.cancel()
         withAnimation(.spring(response: 0.42, dampingFraction: 0.8)) {
             activeBanner = XOSBanner(notificationID: item.id, appID: appID, title: title, message: message, symbol: symbol)
@@ -1162,6 +1170,16 @@ final class XOSState: ObservableObject {
             changed = true
         }
         if changed { persistNotifications() }
+    }
+
+    func setAppNotifAllowed(_ appID: String, _ allowed: Bool) {
+        if allowed { notifMutedApps.remove(appID) } else { notifMutedApps.insert(appID) }
+        UserDefaults.standard.set(Array(notifMutedApps), forKey: "xos_notif_muted_apps")
+    }
+
+    func setAppBannerAllowed(_ appID: String, _ allowed: Bool) {
+        if allowed { notifNoBannerApps.remove(appID) } else { notifNoBannerApps.insert(appID) }
+        UserDefaults.standard.set(Array(notifNoBannerApps), forKey: "xos_notif_nobanner_apps")
     }
 
     func setNotifBanners(_ enabled: Bool) {
