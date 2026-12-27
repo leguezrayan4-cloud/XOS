@@ -1584,6 +1584,12 @@ struct SettingsView: View {
     // MARK: - Écran de verrouillage
     private var lockScreenCard: some View {
         settingsCard(title: s.t("Écran de verrouillage", "Lock screen"), icon: "lock.fill") {
+            toggleRow(
+                icon: "faceid",
+                title: "Face ID",
+                isOn: Binding(get: { s.faceIDEnabled }, set: { s.setFaceIDEnabled($0) })
+            )
+
             VStack(alignment: .leading, spacing: 8) {
                 Text(s.t("Raccourci gauche", "Left shortcut"))
                     .font(.caption)
