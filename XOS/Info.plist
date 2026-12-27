@@ -6,5 +6,6 @@
   <key>UILaunchScreen</key><dict/>
   <key>NSCameraUsageDescription</key><string>XOS utilise la caméra pour prendre des photos dans Photos de XOS.</string>
   <key>NSFaceIDUsageDescription</key><string>XOS utilise Face ID pour déverrouiller ton écran.</string>
+  <key>NSContactsUsageDescription</key><string>XOS utilise tes contacts pour les proposer dans la recherche.</string>
 </dict>
 </plist>
