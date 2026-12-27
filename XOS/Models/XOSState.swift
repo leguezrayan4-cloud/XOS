@@ -54,21 +54,6 @@ enum XOSIconStyle: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-enum XOSPanoramaOrientation: String, CaseIterable, Identifiable {
-    case vertical, horizontal
-    var id: String { rawValue }
-}
-
-enum XOSPanoramaReleaseMode: String, CaseIterable, Identifiable {
-    case immediate, inertia
-    var id: String { rawValue }
-}
-
-enum XOSPanoramaRevealOrder: String, CaseIterable, Identifiable {
-    case random, top, bottom
-    var id: String { rawValue }
-}
-
 struct XOSAppItem: Identifiable, Hashable {
     let id: String
     let nameFr: String
@@ -279,12 +264,6 @@ final class XOSState: ObservableObject {
     @Published var openAppID: String? = nil
     @Published var recentApps: [String] = []
     @Published var showPano: Bool = false
-    @Published var panoramaOrientation: XOSPanoramaOrientation = .vertical
-    @Published var panoramaReleaseMode: XOSPanoramaReleaseMode = .inertia
-    @Published var panoramaRevealEnabled: Bool = true
-    @Published var panoramaFadeDuration: Double = 0.28
-    @Published var panoramaRevealInterval: Double = 0.48
-    @Published var panoramaRevealOrder: XOSPanoramaRevealOrder = .random
 
     @Published var language: XOSLanguage
     @Published var isDark: Bool
@@ -326,7 +305,6 @@ final class XOSState: ObservableObject {
     // Dock personnalisable (prêt pour l'étape HomeView / SetupView)
     @Published var dockAppIDs: [String] = ["camera", "photos", "settings", "xstore"]
     @Published var rotationLocked: Bool = false
-    @Published var enabledCCTiles: [XOSCCTile] = [.wifi, .fiveG, .bluetooth, .airplane, .torch, .darkMode, .focus, .rotation]
 
     // Personnalisation de l'écran d'accueil
     @Published var iconShape: XOSIconShape
@@ -390,6 +368,8 @@ final class XOSState: ObservableObject {
     // Système complet de notifications XOS
     @Published var notifications: [XOSNotification] = []
     @Published var showNC: Bool = false
+    /// Ordre des tuiles du centre de contrôle (réorganisable par glisser)
+    @Published var ccTiles: [XOSCCTile] = [.wifi, .fiveG, .airplane, .torch, .darkMode, .rotation]
     /// Distance tirée au-delà de l'ouverture du centre (même geste continu vers le verrouillage)
     @Published var ncPullDY: CGFloat = 0
     @Published var activeBanner: XOSBanner? = nil
@@ -542,15 +522,6 @@ final class XOSState: ObservableObject {
                 homeSlots.append(stApp.id)
             }
         }
-        panoramaOrientation = XOSPanoramaOrientation(rawValue: d.string(forKey: "xos_pano_orientation") ?? "vertical") ?? .vertical
-        panoramaReleaseMode = .inertia
-        panoramaRevealEnabled = d.object(forKey: "xos_pano_reveal_enabled") as? Bool ?? true
-        let savedFade = d.object(forKey: "xos_pano_fade") as? Double
-        panoramaFadeDuration = min(1.0, max(0.08, savedFade ?? 0.28))
-        let savedInterval = d.object(forKey: "xos_pano_interval") as? Double
-        panoramaRevealInterval = min(1.5, max(0.1, savedInterval ?? 0.48))
-        panoramaRevealOrder = XOSPanoramaRevealOrder(rawValue: d.string(forKey: "xos_pano_order") ?? "random") ?? .random
-
         if let data = d.data(forKey: "xos_photos"),
            let decoded = try? JSONDecoder().decode([XOSPhotoItem].self, from: data) {
             photos = decoded
@@ -563,9 +534,9 @@ final class XOSState: ObservableObject {
             noteFolders = folders
         }
         notesGridMode = d.bool(forKey: "xos_notes_grid")
-        if let rawTiles = d.stringArray(forKey: "xos_cc_tiles") {
-            let parsed = rawTiles.compactMap { XOSCCTile(rawValue: $0) }
-            if !parsed.isEmpty { enabledCCTiles = parsed }
+        if let raw = d.stringArray(forKey: "xos_cc_tiles_v2") {
+            let parsed = raw.compactMap { XOSCCTile(rawValue: $0) }
+            if !parsed.isEmpty { ccTiles = parsed }
         }
         let savedVol = d.object(forKey: "xos_volume") as? Double
         if let savedVol { volume = savedVol }
@@ -692,9 +663,6 @@ final class XOSState: ObservableObject {
         appHostViews[appID] = WeakViewBox(view)
     }
 
-    func unregisterAppHostView(for appID: String) {
-        appHostViews.removeValue(forKey: appID)
-    }
 
     /// Capture uniquement la vue hôte isolée de l'app (plein écran, sans transformation, sans Coin X ni barre de statut).
     func captureCurrentAppSnapshot() {
@@ -745,12 +713,6 @@ final class XOSState: ObservableObject {
         showPano = true
     }
 
-    func closePano() {
-        showPano = false
-        if isUnlocked && !showCC && !showNC {
-            processManager.resumeActive(openAppID)
-        }
-    }
 
     func closeAppCard(_ id: String) {
         processManager.terminate(id)
@@ -777,35 +739,11 @@ final class XOSState: ObservableObject {
         showPano = false
     }
 
-    func setPanoramaOrientation(_ value: XOSPanoramaOrientation) {
-        panoramaOrientation = value
-        UserDefaults.standard.set(value.rawValue, forKey: "xos_pano_orientation")
-    }
 
-    func setPanoramaReleaseMode(_ value: XOSPanoramaReleaseMode) {
-        panoramaReleaseMode = value
-        UserDefaults.standard.set(value.rawValue, forKey: "xos_pano_release")
-    }
 
-    func setPanoramaRevealEnabled(_ value: Bool) {
-        panoramaRevealEnabled = value
-        UserDefaults.standard.set(value, forKey: "xos_pano_reveal_enabled")
-    }
 
-    func setPanoramaFadeDuration(_ value: Double) {
-        panoramaFadeDuration = min(1.0, max(0.08, value))
-        saveDebounced(panoramaFadeDuration, forKey: "xos_pano_fade")
-    }
 
-    func setPanoramaRevealInterval(_ value: Double) {
-        panoramaRevealInterval = min(1.5, max(0.1, value))
-        saveDebounced(panoramaRevealInterval, forKey: "xos_pano_interval")
-    }
 
-    func setPanoramaRevealOrder(_ value: XOSPanoramaRevealOrder) {
-        panoramaRevealOrder = value
-        UserDefaults.standard.set(value.rawValue, forKey: "xos_pano_order")
-    }
 
     func setLanguage(_ lang: XOSLanguage) {
         language = lang
@@ -945,15 +883,6 @@ final class XOSState: ObservableObject {
         if let showLabels { showAppLabels = showLabels; d.set(showLabels, forKey: "xos_show_labels") }
     }
 
-    func resetSetup() {
-        let d = UserDefaults.standard
-        ["xos_setup_done", "xos_lock_secret", "xos_lock_type"].forEach { d.removeObject(forKey: $0) }
-        lockType = .none
-        torchOn = false
-        openAppID = nil
-        isUnlocked = false
-        setupDone = false
-    }
 
     func t(_ fr: String, _ en: String) -> String {
         language == .fr ? fr : en
@@ -1102,33 +1031,9 @@ final class XOSState: ObservableObject {
         persistNotes()
     }
 
-    // MARK: - Centre de contrôle personnalisable
-    func persistCCTiles() {
-        UserDefaults.standard.set(enabledCCTiles.map(\.rawValue), forKey: "xos_cc_tiles")
-    }
 
-    func toggleCCTileEnabled(_ tile: XOSCCTile) {
-        if let idx = enabledCCTiles.firstIndex(of: tile) {
-            if enabledCCTiles.count > 1 {
-                enabledCCTiles.remove(at: idx)
-            }
-        } else {
-            enabledCCTiles.append(tile)
-        }
-        persistCCTiles()
-    }
 
-    func moveCCTileUp(_ tile: XOSCCTile) {
-        guard let idx = enabledCCTiles.firstIndex(of: tile), idx > 0 else { return }
-        enabledCCTiles.swapAt(idx, idx - 1)
-        persistCCTiles()
-    }
 
-    func moveCCTileDown(_ tile: XOSCCTile) {
-        guard let idx = enabledCCTiles.firstIndex(of: tile), idx < enabledCCTiles.count - 1 else { return }
-        enabledCCTiles.swapAt(idx, idx + 1)
-        persistCCTiles()
-    }
 
     func setBrightness(_ value: Double) {
         brightness = max(0.05, min(1.0, value))
@@ -1136,6 +1041,16 @@ final class XOSState: ObservableObject {
         DispatchQueue.main.async {
             UIScreen.main.brightness = CGFloat(self.brightness)
         }
+    }
+
+    /// Déplace la tuile `raw` à la place de `target` et sauvegarde l'ordre
+    func moveCCTile(_ raw: String, onto target: XOSCCTile) {
+        guard let from = XOSCCTile(rawValue: raw), from != target,
+              let fromIdx = ccTiles.firstIndex(of: from),
+              let toIdx = ccTiles.firstIndex(of: target) else { return }
+        ccTiles.remove(at: fromIdx)
+        ccTiles.insert(from, at: toIdx)
+        UserDefaults.standard.set(ccTiles.map(\.rawValue), forKey: "xos_cc_tiles_v2")
     }
 
     func setVolume(_ value: Double) {
@@ -1254,14 +1169,6 @@ final class XOSState: ObservableObject {
         UserDefaults.standard.set(enabled, forKey: "xos_notif_hide_locked")
     }
 
-    func markAllNotificationsRead() {
-        var changed = false
-        for i in notifications.indices where !notifications[i].isRead {
-            notifications[i].isRead = true
-            changed = true
-        }
-        if changed { persistNotifications() }
-    }
 
     // MARK: - Horloge XOS (Monde, Alarmes, Chrono, Minuteur)
     private func startClockEngine() {
@@ -1447,23 +1354,7 @@ final class XOSState: ObservableObject {
         return ordered + missing
     }
 
-    func moveApp(id: String, offset: Int) {
-        var current = orderedApps.map(\.id)
-        guard let idx = current.firstIndex(of: id) else { return }
-        let target = idx + offset
-        guard target >= 0 && target < current.count else { return }
-        current.swapAt(idx, target)
-        appOrder = current
-        UserDefaults.standard.set(current, forKey: "xos_app_order")
-    }
 
-    func resetAppOrder() {
-        pushHomeUndoSnapshot()
-        appOrder = xBaseApps.map(\.id)
-        homeSlots = appOrder.map { Optional($0) }
-        UserDefaults.standard.set(appOrder, forKey: "xos_app_order")
-        persistHomeSlots()
-    }
 
     // MARK: - Grille libre avec trous, décalage intelligent, historique & sauvegardes
     private static func normalizeSlots(_ raw: [String?]) -> [String?] {
@@ -2120,29 +2011,6 @@ final class XOSState: ObservableObject {
         setDockAppIDs(copy)
     }
 
-    func placeAppInDock(fromHomeSlot slot: Int, toDockIndex dockIdx: Int) {
-        guard homeSlots.indices.contains(slot), let draggedID = homeSlots[slot] else { return }
-        var copyDock = dockAppIDs
-        if let existingIdx = copyDock.firstIndex(of: draggedID) {
-            if dockIdx < copyDock.count {
-                copyDock.swapAt(existingIdx, dockIdx)
-                setDockAppIDs(copyDock)
-            }
-            return
-        }
-        if dockIdx < copyDock.count {
-            let displaced = copyDock[dockIdx]
-            copyDock[dockIdx] = draggedID
-            setDockAppIDs(copyDock)
-            var slots = homeSlots
-            slots[slot] = displaced
-            homeSlots = slots
-            UserDefaults.standard.set(slots.map { $0 ?? "" }, forKey: "xos_home_slots")
-        } else if copyDock.count < 4 {
-            copyDock.append(draggedID)
-            setDockAppIDs(copyDock)
-        }
-    }
 
 
     func connectWiFi(_ network: String) {
