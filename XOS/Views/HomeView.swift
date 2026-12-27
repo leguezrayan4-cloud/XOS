@@ -188,6 +188,12 @@ struct HomeView: View {
         .xosModal(isPresented: $showDockPicker, title: s.t("App du dock", "Dock app")) {
             dockAppPickerSheet
         }
+        .xosModal(
+            isPresented: Binding(get: { s.openFolderID != nil }, set: { if !$0 { s.openFolderID = nil } }),
+            title: s.openFolderID.flatMap { s.folders[$0]?.name } ?? s.t("Dossier", "Folder")
+        ) {
+            folderSheet
+        }
         .alert(
             s.t("Désinstaller l’app ?", "Uninstall app?"),
             isPresented: Binding(
@@ -260,7 +266,16 @@ struct HomeView: View {
                     let globalSlot = startSlot + localIdx
                     let appID = globalSlot < s.homeSlots.count ? s.homeSlots[globalSlot] : nil
 
-                    if let id = appID, let app = lookup[id] {
+                    if let id = appID, let folder = s.folders[id] {
+                        Button {
+                            XOSHaptics.light()
+                            s.openFolderID = id
+                        } label: {
+                            XOSFolderTile(folder: folder, lookup: lookup, size: tileSize, isDark: s.isDark, accent: s.accentColor, showLabel: s.showAppLabels)
+                        }
+                        .buttonStyle(.plain)
+                        .frame(height: cellHeight, alignment: .top)
+                    } else if let id = appID, let app = lookup[id] {
                         let installProg = s.installingProgress[app.id]
                         Button {
                             cancelEditHold()
@@ -453,6 +468,11 @@ struct HomeView: View {
                             .frame(width: tileSize + 8, height: tileSize + 8)
                             .offset(y: s.showAppLabels ? -8 : 0)
 
+                        if let id = appID, let folder = s.folders[id], !isDraggingThis {
+                            XOSFolderTile(folder: folder, lookup: lookup, size: tileSize, isDark: s.isDark, accent: s.accentColor, showLabel: s.showAppLabels)
+                                .frame(height: cellHeight, alignment: .top)
+                                .contentShape(Rectangle())
+                        }
                         if let id = appID, let app = lookup[id] {
                             // AUCUN contour bleu autour des icônes en mode édition
                             ZStack(alignment: .topLeading) {
@@ -506,8 +526,17 @@ struct HomeView: View {
                                             let to = currentPage * slotsPerPage + tLocal
                                             if to != from {
                                                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                                                let targetCenter = centerFor(localIndex: tLocal)
+                                                let dx = value.location.x - targetCenter.x
+                                                let dy = value.location.y - targetCenter.y
+                                                let dist = (dx * dx + dy * dy).squareRoot()
+                                                let targetOccupied = to < s.homeSlots.count && s.homeSlots[to] != nil
                                                 withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
-                                                    s.moveHomeApp(fromSlot: from, toSlot: to)
+                                                    if targetOccupied && dist < tileSize * 0.38 {
+                                                        s.mergeHomeSlots(from: from, into: to)
+                                                    } else {
+                                                        s.moveHomeApp(fromSlot: from, toSlot: to)
+                                                    }
                                                 }
                                             }
                                         }
@@ -588,6 +617,18 @@ struct HomeView: View {
     // MARK: - Barre du mode modification
     private func editToolbar(pageCount: Int, slotsPerPage: Int) -> some View {
         HStack(spacing: 8) {
+            Button {
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                    s.createEmptyFolder()
+                }
+            } label: {
+                Label(s.t("Dossier", "Folder"), systemImage: "folder.badge.plus")
+                    .font(.caption.weight(.bold))
+                    .padding(.horizontal, 10)
+                    .frame(height: 34)
+            }
+            .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: s.accentColor, corner: 11, sharp: 3))
+
             Button {
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
                     s.undoHomeLayout()
@@ -1077,5 +1118,112 @@ struct XOSIconPressButtonStyle: ButtonStyle {
             .scaleEffect(configuration.isPressed ? 0.88 : 1.0)
             .opacity(configuration.isPressed ? 0.90 : 1.0)
             .animation(.spring(response: 0.16, dampingFraction: 0.92), value: configuration.isPressed)
+    }
+}
+
+
+extension HomeView {
+    /// Contenu de la fenêtre centrale : nom modifiable, apps à ouvrir ou retirer
+    @ViewBuilder
+    var folderSheet: some View {
+        if let fid = s.openFolderID, let folder = s.folders[fid] {
+            let lookup = appLookup()
+            VStack(spacing: 16) {
+                TextField(
+                    s.t("Nom du dossier", "Folder name"),
+                    text: Binding(get: { s.folders[fid]?.name ?? "" }, set: { s.renameFolder(fid, to: $0) })
+                )
+                .textFieldStyle(.roundedBorder)
+                .multilineTextAlignment(.center)
+
+                if folder.appIDs.isEmpty {
+                    Text(s.t("Glisse des apps ici depuis l'accueil.", "Drag apps here from the Home screen."))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.vertical, 20)
+                }
+
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 3), spacing: 14) {
+                    ForEach(folder.appIDs, id: \.self) { aid in
+                        if let app = lookup[aid] {
+                            VStack(spacing: 6) {
+                                Button {
+                                    s.openFolderID = nil
+                                    s.openApp(app.id)
+                                } label: {
+                                    XOSAppIconTile(
+                                        app: app,
+                                        label: s.appName(app),
+                                        size: 58,
+                                        shape: s.iconShape,
+                                        style: s.iconStyle,
+                                        accent: s.accentColor,
+                                        showLabel: s.showAppLabels,
+                                        badgeCount: s.badgeCount(for: app.id)
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                                Button {
+                                    s.removeAppFromFolder(app.id, folder: fid)
+                                } label: {
+                                    Text(s.t("Retirer", "Remove"))
+                                        .font(.caption2.weight(.semibold))
+                                }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(s.accentColor)
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 6)
+        }
+    }
+}
+
+/// Tuile d'un dossier : aperçu des 4 premières apps dans une case
+private struct XOSFolderTile: View {
+    let folder: XOSFolder
+    let lookup: [String: XOSAppItem]
+    let size: CGFloat
+    let isDark: Bool
+    let accent: Color
+    let showLabel: Bool
+
+    var body: some View {
+        VStack(spacing: 4) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.07))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .stroke(accent.opacity(0.5), lineWidth: 1)
+                    )
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 4), GridItem(.flexible(), spacing: 4)], spacing: 4) {
+                    ForEach(Array(folder.appIDs.prefix(4)), id: \.self) { aid in
+                        if let app = lookup[aid] {
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(LinearGradient(colors: [Color(hex: app.c1), Color(hex: app.c2)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                .overlay(
+                                    Image(systemName: app.symbol)
+                                        .font(.system(size: size * 0.12, weight: .semibold))
+                                        .foregroundStyle(.white)
+                                )
+                                .aspectRatio(1, contentMode: .fit)
+                        }
+                    }
+                }
+                .padding(size * 0.12)
+            }
+            .frame(width: size, height: size)
+            if showLabel {
+                Text(folder.name)
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(isDark ? Color.white : Color.black)
+                    .lineLimit(1)
+                    .frame(width: size + 8)
+            }
+        }
     }
 }

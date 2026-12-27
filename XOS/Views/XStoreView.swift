@@ -63,7 +63,20 @@ struct XStoreView: View {
         s.storeApps.first { !$0.isInstalled } ?? s.storeApps.first
     }
 
+    /// App dont la fiche détaillée est ouverte
+    @State private var detailAppID: String? = nil
+
     var body: some View {
+        storeContent
+            .xosModal(
+                isPresented: Binding(get: { detailAppID != nil }, set: { if !$0 { detailAppID = nil } }),
+                title: detailAppID.flatMap { id in s.storeApps.first(where: { $0.id == id })?.name } ?? s.t("Application", "App")
+            ) {
+                detailSheet
+            }
+    }
+
+    var storeContent: some View {
         VStack(spacing: 0) {
             headerBar
 
@@ -383,6 +396,8 @@ struct XStoreView: View {
                 }
                 Spacer(minLength: 0)
             }
+            .contentShape(Rectangle())
+            .onTapGesture { detailAppID = app.id }
 
             HStack {
                 actionControl(for: app)
@@ -451,6 +466,8 @@ struct XStoreView: View {
                 }
                 Spacer(minLength: 0)
             }
+            .contentShape(Rectangle())
+            .onTapGesture { detailAppID = app.id }
             HStack {
                 actionControl(for: app)
                 Spacer()
@@ -840,5 +857,62 @@ struct XStoreView: View {
         let f = DateFormatter()
         f.dateFormat = "HH:mm"
         return f.string(from: d)
+    }
+}
+
+
+extension XStoreView {
+    /// Fiche détaillée d'une app : description, nouveautés, aperçus et bouton d'action
+    @ViewBuilder
+    var detailSheet: some View {
+        if let id = detailAppID, let app = s.storeApps.first(where: { $0.id == id }) {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(spacing: 14) {
+                    storeIcon(app)
+                        .scaleEffect(1.2)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(app.name)
+                            .font(.title3.weight(.bold))
+                        Text("\(s.language == .fr ? app.categoryFr : app.categoryEn) · \(String(format: "%.1f", app.sizeMB)) Mo · v\(app.latestVersion)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+
+                Text(s.language == .fr ? app.descriptionFr : app.descriptionEn)
+                    .font(.subheadline)
+
+                Text(s.t("Aperçus", "Previews"))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) {
+                        ForEach(0..<3, id: \.self) { i in
+                            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                .fill(LinearGradient(colors: [Color(hex: app.c1), Color(hex: app.c2)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                .overlay(
+                                    Image(systemName: app.symbol)
+                                        .font(.system(size: 38, weight: .semibold))
+                                        .foregroundStyle(.white.opacity(i == 0 ? 0.95 : 0.7))
+                                )
+                                .frame(width: 150, height: 260)
+                        }
+                    }
+                }
+
+                Text(s.t("Nouveautés", "What's new"))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Text(s.language == .fr ? app.releaseNotesFr : app.releaseNotesEn)
+                    .font(.caption)
+
+                HStack {
+                    actionControl(for: app)
+                    Spacer()
+                }
+            }
+            .padding()
+        }
     }
 }
