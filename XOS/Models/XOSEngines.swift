@@ -131,7 +131,7 @@ final class XOSMotion: ObservableObject {
     /// Retour élastique d'un panneau (centre de notifications, bannière) : même feeling qu'iOS
     var panelSnap: Animation {
         switch profile {
-        case .fluid: return .spring(response: 0.46, dampingFraction: 0.86)
+        case .fluid: return .spring(response: 0.46, dampingFraction: 0.80)
         case .snappy: return .spring(response: 0.32, dampingFraction: 0.92)
         case .reduced: return .easeOut(duration: 0.18)
         }
@@ -150,7 +150,7 @@ final class XOSMotion: ObservableObject {
     var appTransition: Animation {
         switch profile {
         case .fluid:
-            return .spring(response: 0.32, dampingFraction: 0.90)
+            return .spring(response: 0.38, dampingFraction: 0.78)
         case .snappy:
             return .spring(response: 0.21, dampingFraction: 0.96)
         case .reduced:
