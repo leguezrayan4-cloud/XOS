@@ -304,12 +304,36 @@ struct RootView: View {
                 let dx = v.translation.width
                 guard dy > 0, abs(dy) > abs(dx) * 0.7 else { return }
                 topDragKind = kind
+                // Centre de notifications : il s'ouvre, puis le même geste continue vers le verrouillage
+                if kind == .nc && (s.showNC || dy > 64) {
+                    if !s.showNC {
+                        withAnimation(motion.panel) { s.showNC = true }
+                    }
+                    s.ncPullDY = max(0, dy - 64)
+                    topDragProgress = 0
+                    return
+                }
                 topDragProgress = min(1.0, max(0.0, dy / 200.0))
             }
             .onEnded { v in
                 guard let k = topDragKind else { return }
                 let dy = v.translation.height
                 let predicted = v.predictedEndTranslation.height
+                if k == .nc && s.showNC && dy > 64 {
+                    let screenH = max(1, UIScreen.main.bounds.height)
+                    let projected = s.ncPullDY + max(0, predicted - dy)
+                    topDragKind = nil
+                    topDragProgress = 0
+                    if projected >= screenH * 0.78 {
+                        // Le geste a continué jusqu'en bas : verrouillage, sans relâcher
+                        s.ncPullDY = 0
+                        s.softLock()
+                    } else {
+                        // Relâché en route : le centre revient avec le même rebond que les panneaux
+                        withAnimation(XOSMotion.shared.panelSnap) { s.ncPullDY = 0 }
+                    }
+                    return
+                }
                 withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
                     if topDragProgress > 0.32 || (dy > 30 && predicted > 190) {
                         if k == .cc { s.showCC = true } else { s.showNC = true }

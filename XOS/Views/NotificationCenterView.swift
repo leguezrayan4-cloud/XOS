@@ -93,10 +93,15 @@ struct XOSDynamicBannerView: View {
                         dragOffset = v.translation.height
                     }
                     .onEnded { v in
-                        if v.translation.height < -24 {
-                            onDismiss()
+                        if v.translation.height < -24 || v.predictedEndTranslation.height < -90 {
+                            withAnimation(XOSMotion.shared.panelDismiss) {
+                                dragOffset = -200
+                            }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                                onDismiss()
+                            }
                         } else {
-                            withAnimation(.spring(response: 0.32, dampingFraction: 0.8)) {
+                            withAnimation(XOSMotion.shared.panelSnap) {
                                 dragOffset = 0
                             }
                         }
@@ -608,8 +613,10 @@ struct NotificationCenterView: View {
                     .onEnded { v in
                         guard !didLockFromPull else { return }
                         let dy = v.translation.height
+                        // Décision selon la position ET la vitesse du geste (comme iOS)
+                        let projected = max(dy, v.predictedEndTranslation.height)
                         // Verrouillage doux uniquement presque tout en bas (~78 %)
-                        if dy >= screenH * 0.78 {
+                        if projected >= screenH * 0.78 {
                             didLockFromPull = true
                             XOSHaptics.medium()
                             withAnimation(.interactiveSpring(response: 0.30, dampingFraction: 0.90)) {
@@ -622,7 +629,7 @@ struct NotificationCenterView: View {
                             }
                         } else {
                             // Annulation fluide : le rideau remonte exactement là d'où il vient
-                            withAnimation(.interactiveSpring(response: 0.36, dampingFraction: 0.88)) {
+                            withAnimation(XOSMotion.shared.panelSnap) {
                                 pullDownOffset = 0
                             }
                         }
@@ -630,6 +637,9 @@ struct NotificationCenterView: View {
             )
         }
         .ignoresSafeArea()
+        .onChange(of: s.ncPullDY) { newValue in
+            if !didLockFromPull { pullDownOffset = newValue }
+        }
     }
 
     private func ncTimeText(_ d: Date) -> String {
