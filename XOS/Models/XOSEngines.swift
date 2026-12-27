@@ -128,6 +128,24 @@ final class XOSMotion: ObservableObject {
 
     var isReduced: Bool { profile == .reduced }
 
+    /// Retour élastique d'un panneau (centre de notifications, bannière) : même feeling qu'iOS
+    var panelSnap: Animation {
+        switch profile {
+        case .fluid: return .spring(response: 0.46, dampingFraction: 0.86)
+        case .snappy: return .spring(response: 0.32, dampingFraction: 0.92)
+        case .reduced: return .easeOut(duration: 0.18)
+        }
+    }
+
+    /// Glissé qui part vers le haut (fermeture d'une bannière)
+    var panelDismiss: Animation {
+        switch profile {
+        case .fluid: return .spring(response: 0.36, dampingFraction: 0.92)
+        case .snappy: return .spring(response: 0.26, dampingFraction: 0.96)
+        case .reduced: return .easeIn(duration: 0.14)
+        }
+    }
+
     /// Ouverture / fermeture d'apps et Panorama
     var appTransition: Animation {
         switch profile {
