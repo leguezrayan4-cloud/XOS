@@ -328,6 +328,18 @@ struct XCornerTrigger: View {
     @State private var dragOffset: CGSize = .zero
     @State private var lastDragPos: CGSize = .zero
     @State private var enteredDropZone = false
+    @State private var barIsActive = true
+    @State private var barIdleWork: DispatchWorkItem? = nil
+
+    private func wakeBar() {
+        barIsActive = true
+        barIdleWork?.cancel()
+        let work = DispatchWorkItem {
+            barIsActive = false
+        }
+        barIdleWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.8, execute: work)
+    }
     @State private var pauseTriggered = false
     @State private var lockTriggered = false
     @State private var pauseWork: DispatchWorkItem?
@@ -355,12 +367,16 @@ struct XCornerTrigger: View {
             color: color,
             pressed: pressed
         )
-        .shadow(color: color.opacity(pressed ? 0.55 : 0.18), radius: pressed ? 9 : 4, y: 0)
+        .opacity(pressed ? 0.96 : (barIsActive ? 0.90 : 0.42))
+        .shadow(color: color.opacity(pressed ? 0.58 : (barIsActive ? 0.42 : 0.0)), radius: pressed ? 9 : 7, y: 0)
+        .scaleEffect(x: pressed ? 1.07 : (barIsActive ? 1.0 : 0.84), y: pressed ? 1.06 : 1.0)
         .offset(
-            x: offset.width,
-            y: !s.isUnlocked ? min(0, dragOffset.height * 0.45) : offset.height
+            x: max(-22, min(22, offset.width * 0.42)),
+            y: !s.isUnlocked ? max(-22, min(0, dragOffset.height * 0.28)) : max(-26, min(4, offset.height * 0.42))
         )
-        .scaleEffect(pressed ? 1.07 : 1.0)
+        .animation(.spring(response: 0.28, dampingFraction: 0.84), value: barIsActive)
+        .animation(.interactiveSpring(response: 0.18, dampingFraction: 0.86), value: dragOffset)
+        .onAppear { wakeBar() }
         .padding(.bottom, 8)
         .frame(width: 196, height: 42, alignment: .bottom)
         .contentShape(Rectangle())
@@ -368,6 +384,7 @@ struct XCornerTrigger: View {
             DragGesture(minimumDistance: 0)
                 .onChanged { value in
                     guard isInteractive else { return }
+                    wakeBar()
                     if !pressed {
                         pressed = true
                         lockTriggered = false
@@ -567,6 +584,10 @@ struct XOSNavBarGraphic: View {
                     style: StrokeStyle(lineWidth: h, lineCap: .round, lineJoin: .round)
                 )
                 .frame(width: 112, height: 14)
+        case .ios:
+            Capsule()
+                .fill(color.opacity(alpha))
+                .frame(width: pressed ? 144 : 134, height: pressed ? 5.5 : 5.0)
         }
     }
 

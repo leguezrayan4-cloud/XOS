@@ -1050,23 +1050,33 @@ struct SettingsView: View {
                     in: RoundedRectangle(cornerRadius: 14, style: .continuous)
                 )
 
-                HStack(spacing: 8) {
-                    pillOption(title: s.t("Encoche", "Notched"), icon: nil, selected: s.navBarStyle == .notched) {
-                        XOSHaptics.select()
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
-                            s.setNavBarStyle(.notched)
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) {
+                        pillOption(title: s.t("Encoche", "Notched"), icon: nil, selected: s.navBarStyle == .notched) {
+                            XOSHaptics.select()
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                                s.setNavBarStyle(.notched)
+                            }
+                        }
+                        pillOption(title: s.t("Segmentée", "Segmented"), icon: nil, selected: s.navBarStyle == .segmented) {
+                            XOSHaptics.select()
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                                s.setNavBarStyle(.segmented)
+                            }
                         }
                     }
-                    pillOption(title: s.t("Segmentée", "Segmented"), icon: nil, selected: s.navBarStyle == .segmented) {
-                        XOSHaptics.select()
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
-                            s.setNavBarStyle(.segmented)
+                    HStack(spacing: 8) {
+                        pillOption(title: s.t("Arc", "Arc"), icon: nil, selected: s.navBarStyle == .arc) {
+                            XOSHaptics.select()
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                                s.setNavBarStyle(.arc)
+                            }
                         }
-                    }
-                    pillOption(title: s.t("Arc", "Arc"), icon: nil, selected: s.navBarStyle == .arc) {
-                        XOSHaptics.select()
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
-                            s.setNavBarStyle(.arc)
+                        pillOption(title: "iOS", icon: nil, selected: s.navBarStyle == .ios) {
+                            XOSHaptics.select()
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                                s.setNavBarStyle(.ios)
+                            }
                         }
                     }
                 }
