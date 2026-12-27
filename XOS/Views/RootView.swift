@@ -173,6 +173,7 @@ struct RootView: View {
                             ZStack {
                                 XOSWallpaperBackground(isLockScreen: false)
                                     .blur(radius: 26)
+                                    .drawingGroup()
                                     .scaleEffect(1.08)
                                     .ignoresSafeArea()
                                 PanoramaView()
@@ -327,6 +328,10 @@ struct RootView: View {
                 guard let k = topDragKind else { return }
                 let dy = v.translation.height
                 let predicted = v.predictedEndTranslation.height
+                // Vitesse normalisée (progression 0→1 par seconde) déduite de predictedEndTranslation,
+                // pour que le ressort de relâché prolonge le mouvement du doigt au lieu de repartir à zéro.
+                let range: CGFloat = kind == .cc ? 320.0 : 200.0
+                let velocity = max(-6, min(6, (predicted - dy) / range / 0.3))
                 if k == .nc && s.showNC && dy > 64 {
                     let screenH = max(1, UIScreen.main.bounds.height)
                     let projected = s.ncPullDY + max(0, predicted - dy)
@@ -338,11 +343,11 @@ struct RootView: View {
                         s.softLock()
                     } else {
                         // Relâché en route : le centre revient avec le même rebond que les panneaux
-                        withAnimation(XOSMotion.shared.panelSnap) { s.ncPullDY = 0 }
+                        withAnimation(motion.interactiveSnap(velocity: velocity)) { s.ncPullDY = 0 }
                     }
                     return
                 }
-                withAnimation(XOSMotion.shared.panelSnap) {
+                withAnimation(motion.interactiveSnap(velocity: velocity)) {
                     if topDragProgress > 0.32 || (dy > 30 && predicted > 190) {
                         if k == .cc { s.showCC = true } else { s.showNC = true }
                     }
@@ -363,8 +368,11 @@ struct RootView: View {
             }
             .onEnded { v in
                 guard let k = topDragKind else { return }
+                let dy = v.translation.height
                 let predicted = v.predictedEndTranslation.height
-                withAnimation(XOSMotion.shared.panelSnap) {
+                let range: CGFloat = kind == .cc ? 320.0 : 200.0
+                let velocity = max(-6, min(6, (predicted - dy) / range / 0.3))
+                withAnimation(motion.interactiveSnap(velocity: velocity)) {
                     if topDragProgress < 0.68 || predicted < -150 {
                         if k == .cc { s.showCC = false } else { s.showNC = false }
                     }

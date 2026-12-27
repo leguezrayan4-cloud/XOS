@@ -913,7 +913,8 @@ struct HomeView: View {
     }
 
     private func startWiggle() {
-        withAnimation(.easeInOut(duration: 0.14).repeatForever(autoreverses: true)) {
+        // Timing réel du "jiggle mode" iOS : ~0.125s par demi-cycle, quasi linéaire (pas de spring).
+        withAnimation(.easeInOut(duration: 0.125).repeatForever(autoreverses: true)) {
             wigglePhase.toggle()
         }
     }
