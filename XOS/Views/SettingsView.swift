@@ -1657,6 +1657,27 @@ struct SettingsView: View {
 
                 Divider().opacity(0.2)
 
+                Text(s.t("Par application", "Per app"))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                ForEach(s.allAvailableApps) { app in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(s.appName(app))
+                            .font(.subheadline.weight(.semibold))
+                        XOSToggleRow(title: s.t("Autoriser les notifications", "Allow notifications"), isOn: Binding(
+                            get: { !s.notifMutedApps.contains(app.id) },
+                            set: { s.setAppNotifAllowed(app.id, $0) }
+                        ))
+                        XOSToggleRow(title: s.t("Bannière en haut", "Top banner"), isOn: Binding(
+                            get: { !s.notifNoBannerApps.contains(app.id) },
+                            set: { s.setAppBannerAllowed(app.id, $0) }
+                        ))
+                    }
+                    .padding(.vertical, 4)
+                }
+
+                Divider().opacity(0.2)
+
                 HStack(spacing: 10) {
                     Button {
                         s.showXOSNotification(
