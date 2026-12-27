@@ -217,6 +217,7 @@ enum XOSNavBarStyle: String, CaseIterable, Identifiable {
     case notched    // Barre coupée par une forme au centre (défaut)
     case segmented  // 3 traits horizontaux avec des trous
     case arc        // Petit arc de cercle courbé façon iOS
+    case ios        // Barre Home Indicator exactement comme iOS
     var id: String { rawValue }
 }
 
