@@ -421,6 +421,17 @@ struct HomeView: View {
             }
 
             return ZStack(alignment: .topLeading) {
+                // Appui sur un fond vide : sort du mode édition (les icônes restent prioritaires)
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                            resetDragState()
+                            extraPages = 0
+                            s.trimTrailingEmptyHomePages(slotsPerPage: slotsPerPage)
+                            s.isHomeEditing = false
+                        }
+                    }
                 ForEach(0..<slotsPerPage, id: \.self) { localIdx in
                     let globalSlot = startSlot + localIdx
                     let appID = globalSlot < s.homeSlots.count ? s.homeSlots[globalSlot] : nil
@@ -623,7 +634,7 @@ struct HomeView: View {
                     s.isHomeEditing = false
                 }
             } label: {
-                Text(s.t("OK", "Done"))
+                Text(s.t("Terminer", "Done"))
                     .font(.caption.weight(.bold))
                     .padding(.horizontal, 16)
                     .frame(height: 34)

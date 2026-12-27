@@ -502,15 +502,27 @@ struct XStoreView: View {
     @ViewBuilder
     private func actionControl(for app: XOSStoreApp) -> some View {
         if let progress = s.installingProgress[app.id] {
-            XOSInstallGridView(
-                progress: progress,
-                accent: s.accentColor,
-                cornerRadius: 12,
-                gridSize: 5,
-                showPercentage: true,
-                fontSize: 11
-            )
-            .frame(width: 48, height: 48)
+            HStack(spacing: 8) {
+                XOSInstallGridView(
+                    progress: progress,
+                    accent: s.accentColor,
+                    cornerRadius: 12,
+                    gridSize: 5,
+                    showPercentage: true,
+                    fontSize: 11
+                )
+                .frame(width: 48, height: 48)
+
+                Button {
+                    s.cancelInstallStoreApp(app.id)
+                } label: {
+                    Text(s.t("Annuler", "Cancel"))
+                        .font(.caption.weight(.bold))
+                        .padding(.horizontal, 10)
+                        .frame(height: 30)
+                }
+                .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: s.accentColor, isPrimary: false, corner: 10, sharp: 3))
+            }
         } else if app.isInstalled {
             Button {
                 XOSHaptics.light()
