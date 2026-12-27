@@ -215,6 +215,12 @@ final class XOSClockTicker: ObservableObject {
     @Published var timerRunning: Bool = false
 }
 
+/// Dossier de l'accueil : un nom et les apps qu'il regroupe
+struct XOSFolder: Codable, Equatable {
+    var name: String
+    var appIDs: [String]
+}
+
 final class XOSState: ObservableObject {
     /// Positions exactes des icônes sur l'Accueil (non-@Published pour éviter tout lag de redessin)
     var iconFrames: [String: CGRect] = [:]
@@ -368,6 +374,10 @@ final class XOSState: ObservableObject {
     // Système complet de notifications XOS
     @Published var notifications: [XOSNotification] = []
     @Published var showNC: Bool = false
+    /// Dossiers de l'accueil, indexés par leur identifiant « f:… » présent dans homeSlots
+    @Published var folders: [String: XOSFolder] = [:]
+    /// Dossier actuellement ouvert dans la fenêtre centrale
+    @Published var openFolderID: String? = nil
     /// Ordre des tuiles du centre de contrôle (réorganisable par glisser)
     @Published var ccTiles: [XOSCCTile] = [.wifi, .fiveG, .airplane, .torch, .darkMode, .rotation]
     /// Distance tirée au-delà de l'ouverture du centre (même geste continu vers le verrouillage)
@@ -437,9 +447,15 @@ final class XOSState: ObservableObject {
         } else {
             appOrder = defaultOrder
         }
+        let loadedFolders: [String: XOSFolder] = {
+            guard let data = d.data(forKey: "xos_folders"),
+                  let decoded = try? JSONDecoder().decode([String: XOSFolder].self, from: data) else { return [:] }
+            return decoded
+        }()
+        folders = loadedFolders
         if let slotsData = d.data(forKey: "xos_home_slots"),
            let decodedSlots = try? JSONDecoder().decode([String?].self, from: slotsData) {
-            homeSlots = XOSState.normalizeSlots(decodedSlots)
+            homeSlots = XOSState.normalizeSlots(decodedSlots, folders: loadedFolders)
         } else {
             homeSlots = appOrder.map { Optional($0) }
         }
@@ -1357,17 +1373,22 @@ final class XOSState: ObservableObject {
 
 
     // MARK: - Grille libre avec trous, décalage intelligent, historique & sauvegardes
-    private static func normalizeSlots(_ raw: [String?]) -> [String?] {
+    private static func normalizeSlots(_ raw: [String?], folders: [String: XOSFolder]) -> [String?] {
         let validIDs = Set(xBaseApps.map(\.id) + defaultStoreCatalog().map(\.id))
+        // Apps rangées dans un dossier : elles ne reviennent jamais sur la grille
+        let inFolders = Set(folders.values.flatMap { $0.appIDs })
         var seen = Set<String>()
         var result: [String?] = raw.map { entry in
-            guard let id = entry, validIDs.contains(id), !seen.contains(id) else {
-                return nil
+            guard let id = entry, !seen.contains(id) else { return nil }
+            if folders[id] != nil {
+                seen.insert(id)
+                return id
             }
+            guard validIDs.contains(id), !inFolders.contains(id) else { return nil }
             seen.insert(id)
             return id
         }
-        for app in xBaseApps where !seen.contains(app.id) {
+        for app in xBaseApps where !seen.contains(app.id) && !inFolders.contains(app.id) {
             if let hole = result.firstIndex(where: { $0 == nil }) {
                 result[hole] = app.id
             } else {
@@ -1376,6 +1397,80 @@ final class XOSState: ObservableObject {
             seen.insert(app.id)
         }
         return result
+    }
+
+    func persistFolders() {
+        if let data = try? JSONEncoder().encode(folders) {
+            UserDefaults.standard.set(data, forKey: "xos_folders")
+        }
+    }
+
+    /// Glisser une app sur une autre (ou sur un dossier) : crée le dossier ou y ajoute l'app
+    func mergeHomeSlots(from: Int, into: Int) {
+        guard from != into, from >= 0, into >= 0, from < homeSlots.count, into < homeSlots.count,
+              let moving = homeSlots[from], !moving.hasPrefix("f:"),
+              let target = homeSlots[into] else { return }
+        pushHomeUndoSnapshot()
+        if folders[target] != nil {
+            folders[target]?.appIDs.append(moving)
+        } else {
+            let token = "f:" + UUID().uuidString
+            folders[token] = XOSFolder(name: t("Dossier", "Folder"), appIDs: [target, moving])
+            homeSlots[into] = token
+        }
+        homeSlots[from] = nil
+        homeSlots = XOSState.normalizeSlots(homeSlots, folders: folders)
+        persistFolders()
+        persistHomeSlots()
+    }
+
+    /// Bouton « Dossier + » : crée un dossier vide dans la première case libre
+    func createEmptyFolder() {
+        pushHomeUndoSnapshot()
+        let token = "f:" + UUID().uuidString
+        folders[token] = XOSFolder(name: t("Nouveau dossier", "New folder"), appIDs: [])
+        if let hole = homeSlots.firstIndex(where: { $0 == nil }) {
+            homeSlots[hole] = token
+        } else {
+            homeSlots.append(token)
+        }
+        homeSlots = XOSState.normalizeSlots(homeSlots, folders: folders)
+        persistFolders()
+        persistHomeSlots()
+    }
+
+    func renameFolder(_ token: String, to name: String) {
+        guard folders[token] != nil else { return }
+        folders[token]?.name = name
+        persistFolders()
+    }
+
+    /// Retire une app du dossier. S'il ne reste qu'une app, le dossier disparaît et l'app revient à sa place.
+    func removeAppFromFolder(_ appID: String, folder token: String) {
+        guard var folder = folders[token] else { return }
+        folder.appIDs.removeAll { $0 == appID }
+        if folder.appIDs.count >= 2 {
+            folders[token] = folder
+        } else if let last = folder.appIDs.first, let slot = homeSlots.firstIndex(where: { $0 == token }) {
+            homeSlots[slot] = last
+            folders.removeValue(forKey: token)
+        } else if folder.appIDs.isEmpty {
+            if let slot = homeSlots.firstIndex(where: { $0 == token }) { homeSlots[slot] = nil }
+            folders.removeValue(forKey: token)
+        } else {
+            folders[token] = folder
+        }
+        // L'app retirée revient sur la première case libre de l'accueil
+        if !homeSlots.contains(where: { $0 == appID }) {
+            if let hole = homeSlots.firstIndex(where: { $0 == nil }) {
+                homeSlots[hole] = appID
+            } else {
+                homeSlots.append(appID)
+            }
+        }
+        homeSlots = XOSState.normalizeSlots(homeSlots, folders: folders)
+        persistFolders()
+        persistHomeSlots()
     }
 
     private func persistHomeSlots() {
@@ -1406,7 +1501,7 @@ final class XOSState: ObservableObject {
             }
         }
         if slots != homeSlots {
-            homeSlots = XOSState.normalizeSlots(slots)
+            homeSlots = XOSState.normalizeSlots(slots, folders: folders)
             persistHomeSlots()
         }
     }
@@ -1492,21 +1587,21 @@ final class XOSState: ObservableObject {
             }
         }
 
-        homeSlots = XOSState.normalizeSlots(slots)
+        homeSlots = XOSState.normalizeSlots(slots, folders: folders)
         persistHomeSlots()
     }
 
     func undoHomeLayout() {
         guard let prev = homeLayoutUndoStack.popLast() else { return }
         homeLayoutRedoStack.append(homeSlots)
-        homeSlots = XOSState.normalizeSlots(prev)
+        homeSlots = XOSState.normalizeSlots(prev, folders: folders)
         persistHomeSlots()
     }
 
     func redoHomeLayout() {
         guard let next = homeLayoutRedoStack.popLast() else { return }
         homeLayoutUndoStack.append(homeSlots)
-        homeSlots = XOSState.normalizeSlots(next)
+        homeSlots = XOSState.normalizeSlots(next, folders: folders)
         persistHomeSlots()
     }
 
@@ -1520,7 +1615,7 @@ final class XOSState: ObservableObject {
 
     func loadHomeLayout(_ snapshot: XOSHomeLayoutSnapshot) {
         pushHomeUndoSnapshot()
-        homeSlots = XOSState.normalizeSlots(snapshot.slots)
+        homeSlots = XOSState.normalizeSlots(snapshot.slots, folders: folders)
         persistHomeSlots()
     }
 
@@ -1855,16 +1950,6 @@ final class XOSState: ObservableObject {
         let appName = storeApps[idx].name
         let appSymbol = storeApps[idx].symbol
 
-        // Ajoute immédiatement l'icône sur l'Écran d'accueil
-        if !homeSlots.contains(id) {
-            if let hole = homeSlots.firstIndex(where: { $0 == nil }) {
-                homeSlots[hole] = id
-            } else {
-                homeSlots.append(id)
-            }
-            persistHomeSlots()
-        }
-
         installingProgress[id] = 0.08
         let steps: [(Double, Double)] = [
             (0.45, 0.28),
@@ -1878,6 +1963,15 @@ final class XOSState: ObservableObject {
                 if value >= 1.0 {
                     self.installingProgress.removeValue(forKey: id)
                     self.installStoreApp(id)
+                    // L'icône apparaît sur l'accueil seulement maintenant, une fois installée
+                    if !self.homeSlots.contains(id) {
+                        if let hole = self.homeSlots.firstIndex(where: { $0 == nil }) {
+                            self.homeSlots[hole] = id
+                        } else {
+                            self.homeSlots.append(id)
+                        }
+                        self.persistHomeSlots()
+                    }
                     XOSHaptics.medium()
                     self.showXOSNotification(
                         title: appName,
@@ -1891,6 +1985,13 @@ final class XOSState: ObservableObject {
                 }
             }
         }
+    }
+
+    /// Annule une installation en cours : l'app n'est pas installée et n'apparaît pas sur l'accueil
+    func cancelInstallStoreApp(_ id: String) {
+        guard installingProgress[id] != nil else { return }
+        installingProgress.removeValue(forKey: id)
+        XOSHaptics.light()
     }
 
     func installStoreApp(_ id: String) {
