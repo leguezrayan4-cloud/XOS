@@ -1,93 +1,56 @@
 import SwiftUI
 
-/// Sélecteur de pages XOS — Concept B refondu façon iOS
-/// - Cartes agrandies (~76 % de large × ~68 % de haut)
-/// - Gestes 100 % interruptibles pilotés en direct par le doigt (ressort natif + vélocité)
-/// - Tu peux monter une carte pour la fermer et la redescendre à mi-course pour annuler
-/// - Nom et icône affichés au-dessus de chaque carte
-/// - Conserve le mode édition de l'Accueil
+/// Panorama XOS — roue verticale (refonte)
+/// - Les cartes tournent comme une roulette, de haut en bas (3 visibles : centre + une de chaque côté)
+/// - Le doigt pilote la roue en direct ; au relâchement, elle se cale avec un ressort
+/// - Glisser une carte vers le haut (geste rapide) : ferme l'app
+/// - Appui sur la carte centrale : ouvre l'app
 struct PanoramaView: View {
     @EnvironmentObject var s: XOSState
 
-    @State private var activeIndex: Int = 0
-    @State private var horizontalDrag: CGFloat = 0
-    @State private var verticalOffsets: [String: CGFloat] = [:]
-    @State private var dragAxis: Int = 0 // 0=libre, 1=horizontal, 2=vertical
-    @State private var draggedID: String? = nil
-    @State private var isOpeningApp: Bool = false
-    @State private var emptyAutoCloseWork: DispatchWorkItem? = nil
+    /// Position continue de la roue, en nombre de cartes (0 = première carte)
+    @State private var wheel: CGFloat = 0
+    /// Déplacement du doigt en cours
+    @State private var dragY: CGFloat = 0
+    /// Carte en cours de fermeture (glisse vers le haut)
+    @State private var closingID: String? = nil
+    @State private var closingOffset: CGFloat = 0
+    @State private var emptyWork: DispatchWorkItem? = nil
 
     private var switcherApps: [XOSAppItem] {
         let lookup = Dictionary(uniqueKeysWithValues: s.allAvailableApps.map { ($0.id, $0) })
         return s.recentApps.compactMap { lookup[$0] }
     }
 
-    private func scheduleEmptyAutoCloseIfNeeded() {
-        emptyAutoCloseWork?.cancel()
-        emptyAutoCloseWork = nil
-        guard switcherApps.isEmpty else { return }
-        let work = DispatchWorkItem {
-            if s.showPano && switcherApps.isEmpty {
-                withAnimation(.spring(response: 0.30, dampingFraction: 0.98)) {
-                    s.goHome()
-                }
-            }
-        }
-        emptyAutoCloseWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
-    }
-
-    private func cancelEmptyAutoClose() {
-        emptyAutoCloseWork?.cancel()
-        emptyAutoCloseWork = nil
-    }
-
     var body: some View {
+        let apps = switcherApps
         GeometryReader { geo in
-            let cardW = geo.size.width * 0.76
-            let cardH = geo.size.height * 0.68
-            let spacing: CGFloat = 18
-            let step = cardW + spacing
-            let apps = switcherApps
+            let W = max(1, geo.size.width)
+            let H = max(1, geo.size.height)
+            let cardW = W * 0.76
+            let cardH = min(H * 0.62, cardW * 1.45)
+            let step = cardH * 0.56
+            let current = wheel - dragY / step          // position effective pendant le geste
 
             ZStack {
-                Color.black.opacity(s.isDark ? 0.08 : 0.03)
+                Color.black.opacity(s.isDark ? 0.18 : 0.06)
                     .ignoresSafeArea()
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        XOSHaptics.light()
-                        withAnimation(.spring(response: 0.30, dampingFraction: 0.98)) {
-                            s.goHome()
-                        }
-                    }
 
                 if apps.isEmpty {
-                    VStack(spacing: 12) {
-                        Image(systemName: "square.stack.3d.up")
-                            .font(.system(size: 38, weight: .ultraLight))
+                    VStack(spacing: 10) {
+                        Image(systemName: "square.stack.3d.up.slash")
+                            .font(.system(size: 40, weight: .light))
                             .foregroundStyle(s.accentColor)
-                        Text(s.t("Aucune app ouverte", "No open apps"))
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.white)
-                        Text(s.t("Ouvre une app depuis l’Accueil pour la voir ici.", "Open an app from Home to see it here."))
-                            .font(.caption)
-                            .foregroundStyle(.white.opacity(0.65))
-                            .multilineTextAlignment(.center)
+                        Text(s.t("Aucune app récente", "No recent apps"))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.secondary)
                     }
-                    .padding(28)
-                    .xosCard(isDark: true, accent: s.accentColor, corner: 28, sharp: 6, glowIntensity: 0.8)
-                    .padding(.horizontal, 36)
                 } else {
-                    ZStack {
-                        ForEach(Array(apps.enumerated()), id: \.element.id) { idx, app in
-                            let rel = CGFloat(idx - activeIndex) + (horizontalDrag / max(1, step))
-                            let absRel = abs(rel)
-                            let vy = verticalOffsets[app.id] ?? 0
-                            let dismissProgress = min(1.0, max(0.0, -vy / (geo.size.height * 0.45)))
-                            let scale = max(0.84, 1.0 - absRel * 0.08 - dismissProgress * 0.08)
-                            let alpha = max(0.0, (1.0 - Double(absRel) * 0.25) * (1.0 - Double(dismissProgress) * 0.65))
-                            let isCentered = idx == activeIndex
-
+                    ForEach(Array(apps.enumerated()), id: \.element.id) { i, app in
+                        let d = CGFloat(i) - current
+                        let dist = abs(d)
+                        let isClosing = closingID == app.id
+                        if dist < 1.6 || isClosing {
                             SwitcherSnapshotCard(
                                 app: app,
                                 label: s.appName(app),
@@ -97,134 +60,87 @@ struct PanoramaView: View {
                                 isDark: s.isDark,
                                 accent: s.accentColor
                             )
-                            .scaleEffect(scale)
-                            .opacity(alpha)
-                            .offset(x: rel * step, y: vy)
-                            .zIndex(draggedID == app.id ? 20 : (isCentered ? 10 : Double(5 - min(4, Int(absRel)))))
+                            .scaleEffect(1 - 0.14 * min(dist, 1.2))
+                            .opacity(isClosing ? 0 : 1 - 0.5 * min(dist, 1.4))
+                            .rotation3DEffect(.degrees(Double(-d) * 14), axis: (x: 1, y: 0, z: 0), perspective: 0.5)
+                            .offset(y: d * step + (isClosing ? closingOffset : 0))
+                            .zIndex(1 - Double(min(dist, 1)))
                             .onTapGesture {
-                                guard !isOpeningApp else { return }
-                                if isCentered {
-                                    isOpeningApp = true
-                                    dragAxis = 0
-                                    draggedID = nil
-                                    verticalOffsets.removeAll()
-                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                    withAnimation(.interactiveSpring(response: 0.32, dampingFraction: 0.88)) {
-                                        s.openApp(app.id)
-                                    }
-                                } else {
-                                    withAnimation(.interactiveSpring(response: 0.32, dampingFraction: 0.88)) {
-                                        activeIndex = idx
-                                    }
-                                }
+                                if Int(round(current)) == i { s.openApp(app.id) }
                             }
-                            .gesture(
-                                DragGesture(minimumDistance: 6, coordinateSpace: .global)
-                                    .onChanged { v in
-                                        guard !isOpeningApp else { return }
-                                        if dragAxis == 0 {
-                                            draggedID = app.id
-                                            if abs(v.translation.height) >= abs(v.translation.width) * 0.78 {
-                                                dragAxis = 2
-                                            } else {
-                                                dragAxis = 1
-                                            }
-                                        }
-                                        if dragAxis == 2 {
-                                            // Déplacement vertical libre vers le haut, résistance élastique vers le bas
-                                            let dy = v.translation.height
-                                            let mapped = dy < 0 ? dy : dy * 0.22
-                                            verticalOffsets[app.id] = mapped
-                                        } else if dragAxis == 1 {
-                                            horizontalDrag = v.translation.width
-                                        }
-                                    }
-                                    .onEnded { v in
-                                        guard !isOpeningApp else { return }
-                                        let axis = dragAxis
-                                        dragAxis = 0
-                                        draggedID = nil
-
-                                        if axis == 2 {
-                                            let dy = v.translation.height
-                                            let predY = v.predictedEndTranslation.height
-                                            if dy < -95 || (dy < -32 && predY < -200) {
-                                                // Fermeture immédiate fluide pilotée par la vélocité (sans délai figé)
-                                                XOSHaptics.medium()
-                                                withAnimation(.interactiveSpring(response: 0.26, dampingFraction: 0.94)) {
-                                                    verticalOffsets.removeValue(forKey: app.id)
-                                                    s.closeAppCard(app.id)
-                                                    if s.recentApps.isEmpty {
-                                                        cancelEmptyAutoClose()
-                                                        s.goHome()
-                                                    } else if activeIndex >= max(0, s.recentApps.count) {
-                                                        activeIndex = max(0, s.recentApps.count - 1)
-                                                    }
-                                                }
-                                            } else {
-                                                // Annulation interruptible : revient en douceur à sa place
-                                                withAnimation(.interactiveSpring(response: 0.34, dampingFraction: 0.82)) {
-                                                    verticalOffsets[app.id] = 0
-                                                }
-                                            }
-                                        } else {
-                                            let maxIdx = max(0, apps.count - 1)
-                                            let projected = CGFloat(activeIndex) - (v.predictedEndTranslation.width / max(1, step))
-                                            let target = max(0, min(maxIdx, Int(projected.rounded())))
-                                            withAnimation(.interactiveSpring(response: 0.26, dampingFraction: 0.90)) {
-                                                activeIndex = target
-                                                horizontalDrag = 0
-                                            }
-                                        }
-                                    }
-                            )
                         }
                     }
-                    .frame(width: geo.size.width, height: geo.size.height)
-                    .gesture(
-                        DragGesture(minimumDistance: 12)
-                            .onChanged { v in
-                                guard abs(v.translation.width) > abs(v.translation.height) * 1.1 else { return }
-                                guard dragAxis == 0 || dragAxis == 1 else { return }
-                                dragAxis = 1
-                                horizontalDrag = v.translation.width
-                            }
-                            .onEnded { v in
-                                guard dragAxis == 1 else { return }
-                                dragAxis = 0
-                                let maxIdx = max(0, apps.count - 1)
-                                let projected = CGFloat(activeIndex) - (v.predictedEndTranslation.width / max(1, step))
-                                let target = max(0, min(maxIdx, Int(projected.rounded())))
-                                withAnimation(.interactiveSpring(response: 0.26, dampingFraction: 0.90)) {
-                                    activeIndex = target
-                                    horizontalDrag = 0
-                                }
-                            }
-                    )
                 }
             }
+            .frame(width: W, height: H)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 6)
+                    .onChanged { v in
+                        dragY = v.translation.height
+                    }
+                    .onEnded { v in
+                        let dy = v.translation.height
+                        let predY = v.predictedEndTranslation.height
+                        let centreIdx = Int(round(current))
+                        let count = apps.count
+                        guard count > 0 else { dragY = 0; return }
+
+                        // Glisser rapide vers le haut sur la carte centrale : fermer l'app
+                        if centreIdx >= 0 && centreIdx < count && (dy < -90 || predY < -200) {
+                            let id = apps[centreIdx].id
+                            closingID = id
+                            dragY = 0
+                            withAnimation(XOSMotion.shared.panelDismiss) {
+                                closingOffset = -H
+                            }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                                s.closeAppCard(id)
+                                closingID = nil
+                                closingOffset = 0
+                                let newMax = max(0, s.recentApps.count - 1)
+                                wheel = min(CGFloat(newMax), max(0, wheel))
+                            }
+                            return
+                        }
+
+                        // Sinon : la roue se cale sur la carte la plus proche, avec un ressort
+                        let predicted = wheel - predY / step
+                        let target = CGFloat(min(max(0, Int(round(predicted))), max(0, count - 1)))
+                        withAnimation(XOSMotion.shared.panelSnap) {
+                            wheel = target
+                            dragY = 0
+                        }
+                    }
+            )
         }
+        .ignoresSafeArea()
         .onAppear {
-            if let activeID = s.openAppID, let idx = switcherApps.firstIndex(where: { $0.id == activeID }) {
-                activeIndex = idx
+            // La roue s'ouvre sur l'app en cours
+            if let id = s.openAppID, let i = switcherApps.firstIndex(where: { $0.id == id }) {
+                wheel = CGFloat(i)
             } else {
-                activeIndex = 0
+                wheel = 0
             }
-            horizontalDrag = 0
-            verticalOffsets.removeAll()
-            dragAxis = 0
-            draggedID = nil
-            isOpeningApp = false
             scheduleEmptyAutoCloseIfNeeded()
         }
         .onDisappear {
-            cancelEmptyAutoClose()
+            emptyWork?.cancel()
+            emptyWork = nil
         }
-        .onChange(of: s.recentApps.count) { count in
-            if count > 0 {
-                cancelEmptyAutoClose()
+    }
+
+    private func scheduleEmptyAutoCloseIfNeeded() {
+        emptyWork?.cancel()
+        emptyWork = nil
+        guard switcherApps.isEmpty else { return }
+        let work = DispatchWorkItem {
+            if s.showPano && switcherApps.isEmpty {
+                s.goHome()
             }
         }
+        emptyWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: work)
     }
 }
 
