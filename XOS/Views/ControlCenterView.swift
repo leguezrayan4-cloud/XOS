@@ -209,12 +209,15 @@ struct ControlCenterView: View {
     private var controlsPage: some View {
         VStack(spacing: 16) {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 12) {
-                a1Toggle(.wifi)
-                a1Toggle(.fiveG)
-                a1Toggle(.airplane)
-                a1Toggle(.torch)
-                a1Toggle(.darkMode)
-                a1Toggle(.rotation)
+                ForEach(s.ccTiles) { tile in
+                    a1Toggle(tile)
+                        .draggable(tile.rawValue)
+                        .dropDestination(for: String.self) { items, _ in
+                            guard let raw = items.first else { return false }
+                            s.moveCCTile(raw, onto: tile)
+                            return true
+                        }
+                }
             }
 
             // Deux curseurs verticaux très fins façon lame A1
