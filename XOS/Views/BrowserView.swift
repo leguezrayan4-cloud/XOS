@@ -14,6 +14,37 @@ struct BrowserView: View {
     @FocusState private var isEditingAddress: Bool
 
     var body: some View {
+        browserContent
+            .overlay(alignment: .top) { networkStatusPill }
+    }
+
+    /// Indicateur simulé : VPN et partage de connexion actifs (sans vrai effet réseau)
+    @ViewBuilder
+    private var networkStatusPill: some View {
+        if s.vpnOn || s.hotspotOn {
+            HStack(spacing: 6) {
+                if s.vpnOn {
+                    Label(s.t("VPN actif", "VPN on"), systemImage: "network.badge.shield.half.filled")
+                }
+                if s.vpnOn && s.hotspotOn {
+                    Text("·")
+                }
+                if s.hotspotOn {
+                    Label(s.t("Partage actif", "Hotspot on"), systemImage: "personalhotspot")
+                }
+            }
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(s.accentColor.opacity(0.9), in: Capsule())
+            .padding(.top, 8)
+            .allowsHitTesting(false)
+            .transition(.opacity)
+        }
+    }
+
+    private var browserContent: some View {
         VStack(spacing: 0) {
             topBar
 

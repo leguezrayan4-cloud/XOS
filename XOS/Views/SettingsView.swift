@@ -245,24 +245,37 @@ struct SettingsView: View {
     private func subPageContent(_ page: XOSSettingsPage) -> some View {
         switch page {
         case .wifi:
+            AnyView(Group {
             wifiSubPage
+            })
         case .display:
+            AnyView(Group {
             livePreviewCard
             obsidianStyleCard
             motionStyleCard
             appearanceCard
             wallpaperCard
+            })
         case .home:
+            AnyView(Group {
             homeScreenCard
             navBarCard
             controlStyleCard
+            })
         case .keyboard:
+            AnyView(Group {
             keyboardStyleCard
+            })
         case .lock:
+            AnyView(Group {
             lockScreenCard
+            })
         case .notifications:
+            AnyView(Group {
             notificationsCard
+            })
         case .general:
+            AnyView(Group {
             languageCard
             settingsCard(title: s.t("À propos de XOS", "About XOS"), icon: "info.circle.fill") {
                 VStack(spacing: 8) {
@@ -288,6 +301,7 @@ struct SettingsView: View {
                     .padding(.top, 4)
                 }
             }
+            })
         }
     }
 
