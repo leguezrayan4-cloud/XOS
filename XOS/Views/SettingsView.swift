@@ -4,7 +4,7 @@ import PhotosUI
 /// Étape 4 de XOS : Application Réglages
 /// Grandes cartes de réglages avec aperçu en direct en haut.
 /// Aucune option de réinitialisation du démarrage.
-private enum XOSSettingsPage: String, Identifiable {
+private enum XOSSettingsPage: String, Identifiable, Hashable {
     case wifi, display, home, keyboard, lock, notifications, general
     var id: String { rawValue }
 }
@@ -14,7 +14,10 @@ struct SettingsView: View {
     @ObservedObject private var motion = XOSMotion.shared
     @State private var motionDemoPulse: Bool = false
 
-    @State private var activePage: XOSSettingsPage? = nil
+    @State private var navPath: [XOSSettingsPage] = []
+    /// Conservé pour compatibilité avec le code existant qui lit `activePage == nil`
+    /// (affichage de la recherche / barre de recherche sur la page racine uniquement).
+    private var activePage: XOSSettingsPage? { navPath.last }
     @State private var showLockEditor = false
     @State private var showProfileEditor = false
     @State private var draftProfileName = ""
@@ -32,54 +35,33 @@ struct SettingsView: View {
     @State private var showWiFiPasswordAlert: Bool = false
 
     var body: some View {
+        NavigationStack(path: $navPath) {
+            rootContent
+                .navigationTitle(s.t("Réglages", "Settings"))
+                .navigationBarTitleDisplayMode(.large)
+                .navigationDestination(for: XOSSettingsPage.self) { page in
+                    ScrollView {
+                        VStack(spacing: 16) {
+                            subPageContent(page)
+                        }
+                        .padding(.horizontal, 18)
+                        .padding(.top, 4)
+                        .padding(.bottom, 82)
+                    }
+                    .scrollIndicators(.hidden)
+                    .navigationTitle(pageTitle(for: page))
+                    .navigationBarTitleDisplayMode(.inline)
+                }
+        }
+        // NavigationStack fournit nativement : glissé push/pop identique à iOS + swipe-back
+        // depuis le bord gauche. On n'a donc plus besoin de header/bouton retour faits main.
+    }
+
+    private var rootContent: some View {
         ZStack {
             VStack(spacing: 0) {
-                HStack {
-                    if activePage != nil {
-                        Button {
-                            withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
-                                activePage = nil
-                            }
-                        } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: "chevron.left")
-                                    .font(.subheadline.weight(.semibold))
-                                Text(s.t("Réglages", "Settings"))
-                                    .font(.subheadline.weight(.medium))
-                            }
-                            .foregroundStyle(s.accentColor)
-                        }
-                        .buttonStyle(.plain)
-                        Spacer()
-                        Text(pageTitle(for: activePage))
-                            .font(.headline.weight(.semibold))
-                        Spacer()
-                        Color.clear.frame(width: 72, height: 1)
-                    } else {
-                        Text(s.t("Réglages", "Settings"))
-                            .font(.system(size: 32, weight: .bold, design: .rounded))
-                            .foregroundStyle(s.isDark ? Color.white : Color.black)
-                        Spacer()
-                    }
-                }
-                .padding(.horizontal, 18)
-                .padding(.top, 6)
-                .padding(.bottom, 10)
-
                 ZStack {
-                    if let page = activePage {
-                        ScrollView {
-                            VStack(spacing: 16) {
-                                subPageContent(page)
-                            }
-                            .padding(.horizontal, 18)
-                            .padding(.top, 4)
-                            .padding(.bottom, 82)
-                        }
-                        .scrollIndicators(.hidden)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .transition(.opacity)
-                    } else if !searchText.trimmingCharacters(in: .whitespaces).isEmpty {
+                    if !searchText.trimmingCharacters(in: .whitespaces).isEmpty {
                         ScrollView {
                             VStack(spacing: 16) {
                                 searchResultsContent
@@ -110,33 +92,31 @@ struct SettingsView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
 
-            if activePage == nil {
-                VStack {
-                    Spacer()
-                    HStack(spacing: 10) {
-                        Image(systemName: "magnifyingglass")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(s.accentColor.opacity(0.9))
-                        XOSTextField(
-                            id: "settings_search",
-                            placeholder: s.t("Rechercher", "Search"),
-                            text: $searchText
-                        )
-                        if !searchText.isEmpty {
-                            Button { searchText = "" } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .foregroundStyle(.secondary)
-                            }
-                            .buttonStyle(.plain)
+            VStack {
+                Spacer()
+                HStack(spacing: 10) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(s.accentColor.opacity(0.9))
+                    XOSTextField(
+                        id: "settings_search",
+                        placeholder: s.t("Rechercher", "Search"),
+                        text: $searchText
+                    )
+                    if !searchText.isEmpty {
+                        Button { searchText = "" } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(.secondary)
                         }
+                        .buttonStyle(.plain)
                     }
-                    .padding(.horizontal, 16)
-                    .frame(height: 46)
-                    .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 22, sharp: 6, glowIntensity: 0.9)
-                    .padding(.leading, 18)
-                    .padding(.trailing, 58)
-                    .padding(.bottom, 14)
                 }
+                .padding(.horizontal, 16)
+                .frame(height: 46)
+                .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 22, sharp: 6, glowIntensity: 0.9)
+                .padding(.leading, 18)
+                .padding(.trailing, 58)
+                .padding(.bottom, 14)
             }
 
             if showLockEditor {
@@ -145,7 +125,7 @@ struct SettingsView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .animation(.spring(response: 0.36, dampingFraction: 0.88), value: showLockEditor)
+        .animation(.snappy(duration: 0.36), value: showLockEditor)
         .xosModal(isPresented: $showProfileEditor, title: s.t("Profil XOS", "XOS Profile")) {
             profileEditorSheet
         }
@@ -510,9 +490,7 @@ struct SettingsView: View {
         Button {
             XOSHaptics.light()
             s.keyboard.dismiss()
-            withAnimation(.easeInOut(duration: 0.22)) {
-                activePage = page
-            }
+            navPath.append(page)
         } label: {
             HStack(spacing: 12) {
                 iconBadge(icon)
@@ -1068,13 +1046,13 @@ struct SettingsView: View {
                     HStack(spacing: 8) {
                         pillOption(title: s.t("Encoche", "Notched"), icon: nil, selected: s.navBarStyle == .notched) {
                             XOSHaptics.select()
-                            withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                            withAnimation(.snappy(duration: 0.28)) {
                                 s.setNavBarStyle(.notched)
                             }
                         }
                         pillOption(title: s.t("Segmentée", "Segmented"), icon: nil, selected: s.navBarStyle == .segmented) {
                             XOSHaptics.select()
-                            withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                            withAnimation(.snappy(duration: 0.28)) {
                                 s.setNavBarStyle(.segmented)
                             }
                         }
@@ -1082,13 +1060,13 @@ struct SettingsView: View {
                     HStack(spacing: 8) {
                         pillOption(title: s.t("Arc", "Arc"), icon: nil, selected: s.navBarStyle == .arc) {
                             XOSHaptics.select()
-                            withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                            withAnimation(.snappy(duration: 0.28)) {
                                 s.setNavBarStyle(.arc)
                             }
                         }
                         pillOption(title: "iOS", icon: nil, selected: s.navBarStyle == .ios) {
                             XOSHaptics.select()
-                            withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                            withAnimation(.snappy(duration: 0.28)) {
                                 s.setNavBarStyle(.ios)
                             }
                         }
@@ -1114,7 +1092,7 @@ struct SettingsView: View {
                                     }()
                                     pillOption(title: label, icon: nil, selected: s.navNotchShape == sh) {
                                         XOSHaptics.select()
-                                        withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                                        withAnimation(.snappy(duration: 0.28)) {
                                             s.setNavNotchShape(sh)
                                         }
                                     }
@@ -1270,9 +1248,9 @@ struct SettingsView: View {
         let previewAnim: Animation
         switch profile {
         case .fluid:
-            previewAnim = .spring(response: 0.32, dampingFraction: 0.82)
+            previewAnim = .snappy(duration: 0.32)
         case .snappy:
-            previewAnim = .spring(response: 0.18, dampingFraction: 0.94)
+            previewAnim = .smooth(duration: 0.18)
         case .reduced:
             previewAnim = .easeOut(duration: 0.12)
         }
@@ -1344,7 +1322,7 @@ struct SettingsView: View {
         let selected = s.obsidianStyle == style
         return Button {
             XOSHaptics.select()
-            withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) {
+            withAnimation(.snappy(duration: 0.28)) {
                 s.setObsidianStyle(style)
             }
         } label: {
@@ -1698,7 +1676,7 @@ struct SettingsView: View {
 
                     if !s.notifications.isEmpty {
                         Button {
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                            withAnimation(.snappy(duration: 0.3)) {
                                 s.clearAllNotifications()
                             }
                         } label: {
@@ -1885,7 +1863,7 @@ struct SettingsView: View {
     private func shapePill(_ shape: XOSIconShape, title: String) -> some View {
         let selected = s.iconShape == shape
         return Button {
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+            withAnimation(.snappy(duration: 0.3)) {
                 s.setHomeCustomization(shape: shape)
             }
         } label: {
