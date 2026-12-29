@@ -103,7 +103,12 @@ struct HomeView: View {
                             .tag(pageIndex)
                         }
                     }
-                    .tabViewStyle(.page(indexDisplayMode: .never))
+                    .tabViewStyle(.page(indexDisplayMode: pageCount > 1 ? .always : .never))
+                    // Points blancs semi-transparents comme iOS (au lieu de la couleur d'accent par défaut de SwiftUI)
+                    .onAppear {
+                        UIPageControl.appearance().currentPageIndicatorTintColor = .white
+                        UIPageControl.appearance().pageIndicatorTintColor = UIColor.white.withAlphaComponent(0.35)
+                    }
                     .simultaneousGesture(
                         DragGesture(minimumDistance: 0)
                             .onChanged { value in
@@ -163,7 +168,7 @@ struct HomeView: View {
                 }
             }
         }
-        .animation(.spring(response: 0.34, dampingFraction: 0.85), value: s.isHomeEditing)
+        .animation(.snappy(duration: 0.34), value: s.isHomeEditing)
         .onAppear {
             if s.isHomeEditing {
                 startWiggle()
@@ -203,7 +208,7 @@ struct HomeView: View {
             presenting: pendingUninstallApp
         ) { app in
             Button(s.t("Désinstaller", "Uninstall"), role: .destructive) {
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                withAnimation(.snappy(duration: 0.3)) {
                     s.uninstallStoreApps([app.id])
                 }
                 pendingUninstallApp = nil
@@ -233,6 +238,17 @@ struct HomeView: View {
         holdEditWork?.cancel()
         holdEditWork = nil
         holdStartPoint = nil
+    }
+
+    // MARK: - Écriture différée et déduplicée de la position d'icône (évite la boucle de re-rendu infinie)
+    private func updateIconFrameIfNeeded(key: String, appID: String?, rect: CGRect) {
+        let needsKey = s.iconFrames[key] != rect
+        let needsApp = appID != nil && s.iconFrames[appID!] != rect
+        guard needsKey || needsApp else { return }
+        DispatchQueue.main.async {
+            if s.iconFrames[key] != rect { s.iconFrames[key] = rect }
+            if let appID, s.iconFrames[appID] != rect { s.iconFrames[appID] = rect }
+        }
     }
 
     private func resetDragState() {
@@ -284,7 +300,7 @@ struct HomeView: View {
                             if let exactRect = s.iconFrames["grid:\(globalSlot)"] {
                                 s.lastTappedIconFrames[app.id] = exactRect
                             }
-                            withAnimation(.spring(response: 0.30, dampingFraction: 0.98)) {
+                            withAnimation(.smooth(duration: 0.30)) {
                                 s.openApp(app.id)
                             }
                         } label: {
@@ -316,25 +332,22 @@ struct HomeView: View {
                             .frame(height: cellHeight, alignment: .top)
                             .background(
                                 GeometryReader { ig in
+                                    // Arrondi au point entier : élimine le bruit sous-pixel qui,
+                                    // combiné à l'écriture directe dans un @Published partagé,
+                                    // déclenche une boucle de re-rendu infinie (crash watchdog).
                                     let f = ig.frame(in: .named("XOSRootSpace"))
                                     let exact = CGRect(
-                                        x: f.minX + max(0, (f.width - tileSize) / 2),
-                                        y: f.minY,
-                                        width: tileSize,
-                                        height: tileSize
+                                        x: (f.minX + max(0, (f.width - tileSize) / 2)).rounded(),
+                                        y: f.minY.rounded(),
+                                        width: tileSize.rounded(),
+                                        height: tileSize.rounded()
                                     )
                                     Color.clear
                                         .onAppear {
-                                            if exact.midX >= -20 && exact.midX <= UIScreen.main.bounds.width + 20 {
-                                                s.iconFrames["grid:\(globalSlot)"] = exact
-                                                s.iconFrames[app.id] = exact
-                                            }
+                                            updateIconFrameIfNeeded(key: "grid:\(globalSlot)", appID: app.id, rect: exact)
                                         }
                                         .onChange(of: exact) { rect in
-                                            if rect.midX >= -20 && rect.midX <= UIScreen.main.bounds.width + 20 {
-                                                s.iconFrames["grid:\(globalSlot)"] = rect
-                                                s.iconFrames[app.id] = rect
-                                            }
+                                            updateIconFrameIfNeeded(key: "grid:\(globalSlot)", appID: app.id, rect: rect)
                                         }
                                 }
                             )
@@ -415,7 +428,7 @@ struct HomeView: View {
                 edgePageDirection = desiredDir
                 let work = DispatchWorkItem {
                     guard draggingSlot != nil else { return }
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) {
+                    withAnimation(.snappy(duration: 0.3)) {
                         if desiredDir < 0 && currentPage > 0 {
                             currentPage -= 1
                         } else if desiredDir > 0 {
@@ -440,7 +453,7 @@ struct HomeView: View {
                 Color.clear
                     .contentShape(Rectangle())
                     .onTapGesture {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                        withAnimation(.snappy(duration: 0.3)) {
                             resetDragState()
                             extraPages = 0
                             s.trimTrailingEmptyHomePages(slotsPerPage: slotsPerPage)
@@ -531,7 +544,7 @@ struct HomeView: View {
                                                 let dy = value.location.y - targetCenter.y
                                                 let dist = (dx * dx + dy * dy).squareRoot()
                                                 let targetOccupied = to < s.homeSlots.count && s.homeSlots[to] != nil
-                                                withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                                                withAnimation(.snappy(duration: 0.32)) {
                                                     if targetOccupied && dist < tileSize * 0.38 {
                                                         s.mergeHomeSlots(from: from, into: to)
                                                     } else {
@@ -618,7 +631,7 @@ struct HomeView: View {
     private func editToolbar(pageCount: Int, slotsPerPage: Int) -> some View {
         HStack(spacing: 8) {
             Button {
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                withAnimation(.snappy(duration: 0.3)) {
                     s.createEmptyFolder()
                 }
             } label: {
@@ -630,7 +643,7 @@ struct HomeView: View {
             .buttonStyle(XOSSmokedButtonStyle(isDark: s.isDark, accent: s.accentColor, corner: 11, sharp: 3))
 
             Button {
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                withAnimation(.snappy(duration: 0.3)) {
                     s.undoHomeLayout()
                 }
             } label: {
@@ -643,7 +656,7 @@ struct HomeView: View {
             .opacity(s.canUndoHomeLayout ? 1 : 0.35)
 
             Button {
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                withAnimation(.snappy(duration: 0.3)) {
                     s.redoHomeLayout()
                 }
             } label: {
@@ -668,7 +681,7 @@ struct HomeView: View {
             Spacer()
 
             Button {
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                withAnimation(.snappy(duration: 0.3)) {
                     resetDragState()
                     extraPages = 0
                     s.trimTrailingEmptyHomePages(slotsPerPage: slotsPerPage)
@@ -794,7 +807,7 @@ struct HomeView: View {
                                 if let dockRect = s.iconFrames["dock:\(idx)"] {
                                     s.lastTappedIconFrames[app.id] = dockRect
                                 }
-                                withAnimation(.spring(response: 0.30, dampingFraction: 0.98)) {
+                                withAnimation(.smooth(duration: 0.30)) {
                                     s.openApp(app.id)
                                 }
                             }
@@ -820,19 +833,16 @@ struct HomeView: View {
                             }
                             .background(
                                 GeometryReader { ig in
-                                    let f = ig.frame(in: .named("XOSRootSpace"))
+                                    let raw = ig.frame(in: .named("XOSRootSpace"))
+                                    let f = CGRect(x: raw.minX.rounded(), y: raw.minY.rounded(), width: raw.width.rounded(), height: raw.height.rounded())
                                     Color.clear
                                         .onAppear {
-                                            if f.width > 10 {
-                                                s.iconFrames["dock:\(idx)"] = f
-                                                if s.iconFrames[app.id] == nil { s.iconFrames[app.id] = f }
-                                            }
+                                            guard f.width > 10 else { return }
+                                            updateIconFrameIfNeeded(key: "dock:\(idx)", appID: s.iconFrames[app.id] == nil ? app.id : nil, rect: f)
                                         }
                                         .onChange(of: f) { rect in
-                                            if rect.width > 10 {
-                                                s.iconFrames["dock:\(idx)"] = rect
-                                                if s.iconFrames[app.id] == nil { s.iconFrames[app.id] = rect }
-                                            }
+                                            guard rect.width > 10 else { return }
+                                            updateIconFrameIfNeeded(key: "dock:\(idx)", appID: s.iconFrames[app.id] == nil ? app.id : nil, rect: rect)
                                         }
                                 }
                             )
@@ -847,7 +857,15 @@ struct HomeView: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
-            .xosCard(isDark: s.isDark, accent: s.accentColor, corner: 28, sharp: 6, glowIntensity: s.isHomeEditing ? 0.95 : 0.65)
+            // Vrai verre dépoli comme le dock iOS, au lieu d'un fond plein stylisé.
+            .background(
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .fill(.ultraThinMaterial)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .stroke(Color.white.opacity(s.isDark ? 0.14 : 0.35), lineWidth: 0.5)
+            )
         }
     }
 
@@ -907,7 +925,7 @@ struct HomeView: View {
     // MARK: - Helpers mode édition
     private func enterEditMode() {
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
+        withAnimation(.snappy(duration: 0.34)) {
             s.isHomeEditing = true
         }
     }
@@ -1118,7 +1136,7 @@ struct XOSIconPressButtonStyle: ButtonStyle {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.88 : 1.0)
             .opacity(configuration.isPressed ? 0.90 : 1.0)
-            .animation(.spring(response: 0.16, dampingFraction: 0.92), value: configuration.isPressed)
+            .animation(.smooth(duration: 0.16), value: configuration.isPressed)
     }
 }
 
