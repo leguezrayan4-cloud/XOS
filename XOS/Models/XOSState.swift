@@ -1129,11 +1129,11 @@ final class XOSState: ObservableObject {
 
         guard notifBannersEnabled && !focusOn && !notifNoBannerApps.contains(appID) else { return }
         bannerDismissWork?.cancel()
-        withAnimation(.spring(response: 0.42, dampingFraction: 0.8)) {
+        withAnimation(.snappy(duration: 0.42)) {
             activeBanner = XOSBanner(notificationID: item.id, appID: appID, title: title, message: message, symbol: symbol)
         }
         let work = DispatchWorkItem { [weak self] in
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.9)) {
+            withAnimation(.snappy(duration: 0.35)) {
                 self?.activeBanner = nil
             }
         }
@@ -1143,7 +1143,7 @@ final class XOSState: ObservableObject {
 
     func dismissXOSNotification() {
         bannerDismissWork?.cancel()
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.9)) {
+        withAnimation(.snappy(duration: 0.32)) {
             activeBanner = nil
         }
     }
